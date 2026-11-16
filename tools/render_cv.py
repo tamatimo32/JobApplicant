@@ -511,12 +511,32 @@ def draw_sidebar(c: canvas.Canvas, blocks: list[dict]) -> float:
             if unknown:
                 raise LayoutOverflow(
                     f"skills block has keys that would be dropped: {sorted(unknown)}")
+            # Authored lines are drawn as written and never wrapped, so an
+            # over-long one crosses the panel border (every CV before
+            # 2026-11-16 shipped "Excel avancé, Power Query, Power BI," at
+            # 145.7 pt in a 135.2 pt panel). Fail rather than clip.
+            avail = PANEL_W - (PANEL_BODY_X - PANEL_X)
             for line in block["lines"]:
+                w = tw(line, "Aptos", 9.0)
+                if w > avail:
+                    raise LayoutOverflow(
+                        f"skills line {line!r} is {w:.1f} pt wide but the panel "
+                        f"only offers {avail:.1f} pt. Split or shorten it.")
                 rows.append((y, PANEL_BODY_X, [(line, "Aptos")], 9.0))
                 y += lead
             y -= lead
         elif kind == "bullets":
+            # Sidebar bullets are drawn on one line and never wrapped, so an
+            # over-long item runs straight through the panel edge and off the
+            # page (the Amazon CV shipped a 173 pt item into a 125.5 pt box).
+            # Measure first and fail loudly instead of shipping clipped text.
+            avail = (PANEL_BODY_X + PANEL_TEXT_W) - (PANEL_BODY_X + 6.0)
             for item in block["items"]:
+                w = tw(item, "Aptos", 8.0)
+                if w > avail:
+                    raise LayoutOverflow(
+                        f"sidebar bullet {item!r} is {w:.1f} pt wide but the "
+                        f"panel only offers {avail:.1f} pt. Shorten it.")
                 rows.append((y, PANEL_BODY_X + 2.25, [("\u2022", "Aptos")], 8.0))
                 rows.append((y, PANEL_BODY_X + 6.0, [(item, "Aptos")], 8.0))
                 y += lead

@@ -1,0 +1,145 @@
+{
+  "_source": {
+    "job": "Bureau Veritas, Ingénieur en décarbonation des industries, Stage (F-H-X), réf. 217659",
+    "url": "https://jobs.bureauveritas.com/gb/en/job/217659/Ing%C3%A9nieur-en-d%C3%A9carbonation-des-industries-Stage-F-H-X",
+    "language": "fr",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_fr.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. Every bullet traces to an 'en' bullet in experience_master.json. The posting targets Bac+5 students from Centrale, Mines, ENSTA or INSA; this application presents a ULB bioengineering M.Sc. factually and does not claim those schools."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Stage Ingénieur en décarbonation des industries, Bureau Veritas",
+  "title": "Sustainability Analyst | Data Analytics | Décarbonation",
+  "summary": "Bioingénieur en environnement, je calcule des empreintes carbone et je construis les outils qui les rendent exploitables. J'ai développé un modèle produit sous ISO 14067, mené des bilans GHG Protocol et chiffré le coût de solutions de décarbonation en CAPEX et retour sur investissement. Je souhaite mettre cette pratique au service de clients industriels.",
+  "contact": [
+    {
+      "text": "1000 Bruxelles, Belgique"
+    },
+    {
+      "text": "+32 485 31 52 76"
+    },
+    {
+      "text": "thomaschacra@gmail.com",
+      "link": true
+    },
+    {
+      "text": "Permis B"
+    },
+    {
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE PROFESSIONNELLE",
+  "experience": [
+    {
+      "title": "Conseiller en durabilité",
+      "employer": "Green Stems Products",
+      "dates": "Sept. 2026 – Déc. 2026",
+      "context": "Emballages compostables et chaînes d'approvisionnement durables",
+      "bullets": [
+        "Développé un outil Power BI de calcul de l'empreinte carbone produit selon l'ISO 14067, avec documentation des hypothèses pour le rendre auditable.",
+        "Appliqué les hypothèses ISO 14067 pour justifier chaque estimation produite, et structuré les données environnementales afin d'identifier les postes d'amélioration."
+      ]
+    },
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Déc. 2025 – Mai 2026",
+      "context": "Conseil en environnement et durabilité, Bruxelles",
+      "bullets": [
+        "Réalisé des bilans carbone selon le GHG Protocol et développé des indicateurs de performance environnementale pour des clients.",
+        "Construit des outils Excel et Power BI automatisés qui alimentent les workflows de reporting ESG et suppriment la ressaisie manuelle.",
+        "Automatisé l'analyse de la certification ShiftingPact, 70 % plus rapide, et mis en place un contrôle qualité systématique des indicateurs."
+      ]
+    },
+    {
+      "title": "Consultant énergie & environnement",
+      "employer": "Deplasse et Associés",
+      "dates": "Juin 2024 – Oct. 2024",
+      "context": "Bureau d'études en ingénierie énergétique, Bruxelles",
+      "bullets": [
+        "Réalisé des études de préfaisabilité technique et économique, avec calculs CAPEX et retour sur investissement, pour des installations de récupération de chaleur.",
+        "Évalué les performances énergétiques de bâtiments et les contraintes réglementaires associées.",
+        "Contribué à des évaluations de risque climatique à partir de jeux de données Copernicus."
+      ]
+    },
+    {
+      "title": "Scientifique R&D",
+      "employer": "Vertiberry",
+      "dates": "Sept. 2024 – Juil. 2025",
+      "context": "AgTech et production hydroponique, Bruxelles",
+      "bullets": [
+        "Évalué les relations entre éclairage, consommation d'énergie, conditions environnementales et rendement des cultures.",
+        "Conduit des analyses multifactorielles d'optimisation des procédés et construit des outils de reporting automatisés."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Compétences",
+      "type": "text",
+      "paras": [
+        "Climat : GHG Protocol, ISO 14067, bilans carbone scopes 1 à 3, analyse de cycle de vie.\nDécarbonation : évaluation technico-économique, CAPEX et retour sur investissement, vecteurs énergétiques.\nCadre : CSRD, ESRS, taxonomie européenne, ISO 14001."
+      ]
+    },
+    {
+      "heading": "Outils",
+      "type": "skills",
+      "lines": [
+        "Excel avancé, Power Query,",
+        "Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Esprit d'analyse et de structuration",
+        "Rigueur et sens de l'organisation",
+        "Communication opérationnelle"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "En cours"
+        ]
+      ]
+    }
+  ]
+}

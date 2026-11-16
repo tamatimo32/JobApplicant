@@ -1,0 +1,144 @@
+{
+  "_source": {
+    "job": "Intraco Consulting, Consultant(e) RSE (Responsabilité Sociétale des Entreprises)",
+    "url": "https://intraco-consulting.com/fr/jobs/consultant-rse/",
+    "language": "fr",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_fr.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. Every bullet traces to an 'en' bullet in experience_master.json. Intraco places consultants with clients in Belgium and the Grand Duchy of Luxembourg and asks for a project-management background; the CV presents the CSRD and B Corp work factually and does not claim a certification audit practice."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Consultant RSE, Intraco Consulting",
+  "title": "Sustainability Analyst | Data Analytics | RSE & ESG",
+  "summary": "Bioingénieur en environnement devenu consultant, je conçois les dispositifs qui rendent une démarche RSE mesurable : diagnostic de maturité, double matérialité, indicateurs, reporting extra-financier. J'ai accompagné des clients sur la préparation CSRD et les labels B Corp et EcoVadis, et je veux poursuivre ce travail de conseil.",
+  "contact": [
+    {
+      "text": "1000 Bruxelles, Belgique"
+    },
+    {
+      "text": "+32 485 31 52 76"
+    },
+    {
+      "text": "thomaschacra@gmail.com",
+      "link": true
+    },
+    {
+      "text": "Permis B"
+    },
+    {
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE PROFESSIONNELLE",
+  "experience": [
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Déc. 2025 – Mai 2026",
+      "context": "Conseil en environnement et durabilité, Bruxelles",
+      "bullets": [
+        "Développé des référentiels d'indicateurs ESG et des outils de reporting extra-financier, avec contrôle de la qualité des données et documentation des méthodes.",
+        "Accompagné la structuration d'un système de management aligné sur les logiques B Corp et contribué aux évaluations fournisseurs et au benchmarking ESG.",
+        "Automatisé l'analyse de la certification ShiftingPact, 70 % plus rapide, et créé un système Power Automate qui numérise la piste d'audit des documents clients."
+      ]
+    },
+    {
+      "title": "Consultant énergie & environnement",
+      "employer": "Deplasse et Associés",
+      "dates": "Juin 2024 – Oct. 2024",
+      "context": "Bureau d'études en ingénierie énergétique, Bruxelles",
+      "bullets": [
+        "Préparé la démarche CSRD de clients et numérisé la matrice de double matérialité.",
+        "Réalisé des études de préfaisabilité technique et économique, calculs CAPEX et retour sur investissement, pour des projets d'énergie durable.",
+        "Présenté les résultats aux clients, répondu à leurs questions techniques et rédigé les supports de restitution."
+      ]
+    },
+    {
+      "title": "Conseiller en durabilité",
+      "employer": "Green Stems Products",
+      "dates": "Sept. 2026 – Déc. 2026",
+      "context": "Emballages compostables et chaînes d'approvisionnement durables",
+      "bullets": [
+        "Développé un outil de calcul de l'empreinte carbone produit selon l'ISO 14067, avec hypothèses documentées et auditables.",
+        "Coordonné le projet carbone avec une équipe partenaire au Kenya, de la collecte à la validation des résultats."
+      ]
+    },
+    {
+      "title": "Scientifique R&D",
+      "employer": "Vertiberry",
+      "dates": "Sept. 2024 – Juil. 2025",
+      "context": "AgTech et production hydroponique, Bruxelles",
+      "bullets": [
+        "Analysé les données de performance environnementale et construit des outils de reporting pour la décision opérationnelle."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Compétences",
+      "type": "text",
+      "paras": [
+        "RSE : diagnostic de maturité, matrice de double matérialité, plan d'action, reporting extra-financier.\nNormes : CSRD et ESRS, taxonomie européenne, ISO 14001, ISO 9001, ISO 45001.\nLabels : EcoVadis, B Corp, GRI, économie circulaire."
+      ]
+    },
+    {
+      "heading": "Outils",
+      "type": "skills",
+      "lines": [
+        "Excel avancé, Power Query,",
+        "Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Excellente capacité rédactionnelle",
+        "Adaptation à tout interlocuteur",
+        "Organisation et sens des priorités"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "En cours"
+        ]
+      ]
+    }
+  ]
+}
