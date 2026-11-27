@@ -768,3 +768,36 @@ class PreviewSetupTest(unittest.TestCase):
     def test_generated_database_is_gitignored(self):
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("data/job_finder/opportunities.db", ignored)
+
+
+class ServeReportStartupTest(unittest.TestCase):
+    """The server must tell the user an address a browser can open.
+
+    Bug (2026-11-27): it printed "serving ... on http://0.0.0.0:8899". 0.0.0.0
+    is a bind address; typing it into a Windows browser can fail, which made a
+    working server look dead. It also started happily against a database that
+    did not exist, so a missing demo run produced a blank page instead of an
+    instruction.
+    """
+
+    def setUp(self):
+        tools = ROOT / "tools"
+        sys.path.insert(0, str(tools))
+
+    def test_prints_a_browsable_url_not_the_bind_address(self):
+        src = (ROOT / "tools" / "serve_report.py").read_text(encoding="utf-8")
+        self.assertIn("http://localhost:", src,
+                      "startup must print a localhost URL to open")
+        self.assertNotIn('print(f"serving {args.db} on http://0.0.0.0',
+                         src,
+                         "startup still advertises the 0.0.0.0 bind address")
+
+    def test_refuses_to_start_without_a_database(self):
+        import subprocess
+        out = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "serve_report.py"),
+             "--port", "8931", "--db", str(ROOT / "does-not-exist.db")],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("no database at", out.stdout)
+        self.assertIn("jobfinder.py demo", out.stdout)

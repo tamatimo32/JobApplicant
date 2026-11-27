@@ -90,6 +90,12 @@ python3 tools/jobfinder.py demo
 python3 tools/serve_report.py --port 8899
 ```
 
+Open **http://localhost:8899**, not the `0.0.0.0` address the server prints on
+older versions. `0.0.0.0` is a bind address meaning "every interface"; it is not
+a destination and some Windows browsers refuse it. The server now prints the
+`localhost` URL directly, and exits with an instruction if the database is
+missing rather than serving a blank page.
+
 It binds `0.0.0.0` and defaults to `data/job_finder/opportunities.db`, which
 is exactly where `demo` writes. Those two paths used to disagree (the server
 defaulted to `demo.db`), so the documented sequence showed "Report could not

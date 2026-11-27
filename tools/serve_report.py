@@ -63,9 +63,23 @@ def main() -> int:
     ap.add_argument("--title", default="Ranked opportunities")
     args = ap.parse_args()
 
-    handler = make_handler(Path(args.db), args.title)
+    db = Path(args.db)
+    if not db.exists():
+        print(f"no database at {db}")
+        print("Run one of these first:")
+        print("  python tools/jobfinder.py demo        (offline, 4 pages)")
+        print("  python tools/jobfinder.py crawl ...   (real crawl)")
+        return 1
+
+    handler = make_handler(db, args.title)
     srv = ThreadingHTTPServer(("0.0.0.0", args.port), handler)
-    print(f"serving {args.db} on http://0.0.0.0:{args.port}")
+    # 0.0.0.0 is a bind address, not a browsable one. Printing it is how the
+    # preview looked dead: the number in the message cannot be typed into a
+    # browser on Windows. Print the address to actually open.
+    print(f"serving {db}")
+    print(f"  open http://localhost:{args.port}   (Windows, macOS, Linux)")
+    print(f"  or   http://127.0.0.1:{args.port}")
+    print("  bound to 0.0.0.0 so a container preview can reach it")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
