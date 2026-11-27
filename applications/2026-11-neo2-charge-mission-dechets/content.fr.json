@@ -1,0 +1,146 @@
+{
+  "_source": {
+    "job": "NEO2 Consultant, Chargé(e) de mission Environnement, Gestion des déchets (F/H), réf. 8741393",
+    "url": "https://neo2consultant.teamtailor.com/jobs/8741393-charge-e-de-mission-environnement-gestion-des-dechets-f-h",
+    "language": "fr",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_fr.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. Every bullet traces to a 'en' bullet in experience_master.json; the waste-register bullet is a recasting of 'Structured environmental data to support performance assessment' plus the ISO 14001 / ISO 9001 training-gap work, not a claim of industrial waste operations experience."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Chargé de mission Environnement, NEO2 Consultant",
+  "title": "Sustainability Analyst | Data Analytics | Environnement & déchets",
+  "summary": "Bioingénieur en environnement, je rends les données environnementales utilisables : bases propres, indicateurs de suivi, traçabilité documentaire. J'ai construit des référentiels et des modèles carbone pour des clients, et je veux appliquer ce travail au suivi des déchets de centrales éoliennes et solaires.",
+  "contact": [
+    {
+      "text": "1000 Bruxelles, Belgique"
+    },
+    {
+      "text": "+32 485 31 52 76"
+    },
+    {
+      "text": "thomaschacra@gmail.com",
+      "link": true
+    },
+    {
+      "text": "Permis B"
+    },
+    {
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE PROFESSIONNELLE",
+  "experience": [
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Déc. 2025 – Mai 2026",
+      "context": "Conseil en environnement et durabilité, Bruxelles",
+      "bullets": [
+        "Construit des référentiels de données ESG et des indicateurs de performance environnementale pour des équipes opérationnelles, avec contrôles de qualité et de cohérence sur chaque indicateur.",
+        "Développé un outil d'analyse de la certification ShiftingPact, 70 % plus rapide grâce à l'automatisation du traitement et du contrôle des données.",
+        "Créé un système Power Automate qui numérique la piste d'audit des documents clients et classe chaque pièce dans le bon dossier, ce qui rend la traçabilité vérifiable à tout moment.",
+        "Réalisé des bilans carbone selon le GHG Protocol et des outils de reporting environnemental pour plusieurs clients."
+      ]
+    },
+    {
+      "title": "Conseiller en durabilité",
+      "employer": "Green Stems Products",
+      "dates": "Sept. 2026 – Déc. 2026",
+      "context": "Emballages compostables et chaînes d'approvisionnement durables",
+      "bullets": [
+        "Développé un outil Power BI de calcul de l'empreinte carbone produit selon l'ISO 14067, avec documentation des hypothèses pour le rendre auditable.",
+        "Structuré les données environnementales de production afin d'évaluer la performance et d'identifier les postes d'amélioration."
+      ]
+    },
+    {
+      "title": "Scientifique R&D",
+      "employer": "Vertiberry",
+      "dates": "Sept. 2024 – Juil. 2025",
+      "context": "AgTech et production hydroponique, Bruxelles",
+      "bullets": [
+        "Analysé des séries temporelles environnementales afin d'identifier des tendances et d'optimiser la consommation d'énergie des installations de production.",
+        "Construit des outils de reporting et de suivi automatisés utilisés pour la décision opérationnelle."
+      ]
+    },
+    {
+      "title": "Consultant énergie & environnement",
+      "employer": "Deplasse et Associés",
+      "dates": "Juin 2024 – Oct. 2024",
+      "context": "Bureau d'études en ingénierie énergétique, Bruxelles",
+      "bullets": [
+        "Évalué les performances énergétiques de bâtiments et les contraintes réglementaires associées (isolation, systèmes de chauffage, menuiseries).",
+        "Préparé la démarche CSRD de clients et numérisé la matrice de double matérialité.",
+        "Rédigé les supports de présentation et répondu aux questions techniques des clients sur les installations étudiées."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Compétences",
+      "type": "text",
+      "paras": [
+        "Environnement : gestion et traçabilité des déchets, prévention des pollutions, veille réglementaire, ISO 14001 et ISO 9001.\nDonnées : structuration de bases de données, indicateurs de suivi, contrôle qualité, documentation de procédure.\nClimat : GHG Protocol, ISO 14067, CSRD et taxonomie européenne."
+      ]
+    },
+    {
+      "heading": "Outils",
+      "type": "skills",
+      "lines": [
+        "Excel avancé, Power Query,",
+        "Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Rigueur et sens de l'organisation",
+        "Esprit d'analyse et de structuration",
+        "Communication opérationnelle"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "En cours"
+        ]
+      ]
+    }
+  ]
+}

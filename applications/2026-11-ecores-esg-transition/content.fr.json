@@ -1,0 +1,146 @@
+{
+  "_source": {
+    "job": "EcoRes, Chargé·e de projet et de développement en Stratégies ESG / Transition des entreprises",
+    "url": "https://www.ecores.eu/wp-content/uploads/2026/08/Offre-demploi-ECORES_ESG_2026.pdf",
+    "language": "fr",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_fr.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. Every bullet traces to an 'en' bullet in experience_master.json. The posting asks for 2 to 5 years of ESG project delivery and commercial development; this CV does not claim a sales record. The commercial line is limited to the client-facing and framework-digitisation work that is documented. Deadline in the posting is 3 July 2026 for a 2026 intake, so confirm with EcoRes whether the vacancy is still open."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Chargé de projet ESG et transition des entreprises, EcoRes",
+  "title": "Sustainability Analyst | Data Analytics | Stratégies ESG",
+  "summary": "Bioingénieur en environnement, je transforme les engagements de durabilité en dispositifs qui tiennent : matrice de matérialité, indicateurs ESG, bilans carbone, dossiers de labellisation. J'ai accompagné des clients sur la préparation CSRD et la certification B Corp, et je veux conduire ces projets de bout en bout.",
+  "contact": [
+    {
+      "text": "1000 Bruxelles, Belgique"
+    },
+    {
+      "text": "+32 485 31 52 76"
+    },
+    {
+      "text": "thomaschacra@gmail.com",
+      "link": true
+    },
+    {
+      "text": "Permis B"
+    },
+    {
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE PROFESSIONNELLE",
+  "experience": [
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Déc. 2025 – Mai 2026",
+      "context": "Conseil en environnement et durabilité, Bruxelles",
+      "bullets": [
+        "Développé des référentiels d'indicateurs ESG et des grilles de collecte utilisées pour le suivi de la performance environnementale et sociale des clients.",
+        "Automatisé l'analyse de la certification ShiftingPact, 70 % plus rapide, et contribué à la structuration d'un système de management aligné sur les logiques de reporting B Corp.",
+        "Accompagné des évaluations fournisseurs et des exercices de benchmarking ESG, avec contrôle de la qualité et de la cohérence des données.",
+        "Construit des outils Excel et Power BI automatisés pour les workflows de reporting, et réalisé des bilans carbone selon le GHG Protocol."
+      ]
+    },
+    {
+      "title": "Consultant énergie & environnement",
+      "employer": "Deplasse et Associés",
+      "dates": "Juin 2024 – Oct. 2024",
+      "context": "Bureau d'études en ingénierie énergétique, Bruxelles",
+      "bullets": [
+        "Préparé la démarche CSRD de clients et numérisé la matrice de double matérialité, ce qui a rendu l'exercice reproductible d'un client à l'autre.",
+        "Réalisé des études de préfaisabilité et des calculs CAPEX et retour sur investissement pour des projets d'énergie durable.",
+        "Présenté les résultats aux clients et répondu à leurs questions techniques."
+      ]
+    },
+    {
+      "title": "Conseiller en durabilité",
+      "employer": "Green Stems Products",
+      "dates": "Sept. 2026 – Déc. 2026",
+      "context": "Emballages compostables et chaînes d'approvisionnement durables",
+      "bullets": [
+        "Développé un outil Power BI de calcul de l'empreinte carbone produit selon l'ISO 14067, avec hypothèses documentées et auditables.",
+        "Piloté le projet carbone avec l'équipe partenaire au Kenya, de la collecte des données à la validation des résultats."
+      ]
+    },
+    {
+      "title": "Scientifique R&D",
+      "employer": "Vertiberry",
+      "dates": "Sept. 2024 – Juil. 2025",
+      "context": "AgTech et production hydroponique, Bruxelles",
+      "bullets": [
+        "Analysé les données de performance environnementale des installations et optimisé l'usage des ressources.",
+        "Travaillé avec des ingénieurs et des agronomes sur des initiatives d'efficacité énergétique."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Compétences",
+      "type": "text",
+      "paras": [
+        "ESG : CSRD et ESRS, double matérialité, taxonomie européenne, indicateurs et reporting extra-financier.\nLabels : EcoVadis, B Corp, ISO 14001 et ISO 9001, économie circulaire.\nClimat : GHG Protocol, ISO 14067, analyse de cycle de vie."
+      ]
+    },
+    {
+      "heading": "Outils",
+      "type": "skills",
+      "lines": [
+        "Excel avancé, Power Query,",
+        "Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Animation de groupes de travail",
+        "Excellente capacité rédactionnelle",
+        "Autonomie et esprit d'initiative"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "En cours"
+        ]
+      ]
+    }
+  ]
+}

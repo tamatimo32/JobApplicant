@@ -1,0 +1,108 @@
+{
+  "_source": {
+    "job": "Arcadis, Junior Environmental Engineer, Job ID 46205, Brussels (also Charleroi and Liège)",
+    "url": "https://jobs.arcadis.com/careers/job/563671533479006?domain=arcadis.com",
+    "language": "en",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_en.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. Every bullet traces to an 'en' bullet in experience_master.json. The posting requires a degree in Bioscience Engineering, which the applicant holds (M.Sc. Environmental Bioengineering, ULB). The CV does NOT claim environmental impact assessment or permit-application experience, because no such work is documented; it presents the adjacent regulatory, data and feasibility work instead. Confirm before sending: willingness to primarily work from Charleroi or Liège, and travel to client sites (the posting asks for both; the applicant is based in Brussels)."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Junior Environmental Engineer, Arcadis",
+  "title": "Sustainability Analyst | Data Analytics | Environmental engineering",
+  "summary": "Environmental bioengineer based in Brussels, I assess the environmental performance of projects and turn the findings into clear, defensible documents. I have worked on feasibility studies, energy and regulatory constraints, carbon accounting and environmental datasets, and I would like to apply that analytical grounding to the impacts of plans and projects at Arcadis.",
+  "contact": [
+    {"text": "1000 Bruxelles, Belgique"},
+    {"text": "+32 485 31 52 76"},
+    {"text": "thomaschacra@gmail.com", "link": true},
+    {"text": "Permis B"},
+    {"text": "www.linkedin.com/in/thomas-chacra/", "link": true, "size": 7.0}
+  ],
+  "experience_heading": "PROFESSIONAL EXPERIENCE",
+  "experience": [
+    {
+      "title": "Energy & Environmental Consultant",
+      "employer": "Deplasse et Associés",
+      "dates": "Jun. 2024 – Oct. 2024",
+      "context": "Energy engineering and technical consultancy, Brussels",
+      "bullets": [
+        "Evaluated environmental and regulatory constraints attached to energy systems, and reported building energy performance with the Brussels Facilitateur Durable scheme.",
+        "Carried out a hydrothermal pre-feasibility study for a residential development, including CAPEX calculations and legal feasibility research on the investment and infrastructure.",
+        "Contributed to climate risk assessments using environmental datasets, including Copernicus data, and prepared the client presentations that explained the findings."
+      ]
+    },
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Dec. 2025 – May 2026",
+      "context": "Environmental and sustainability consulting, Brussels",
+      "bullets": [
+        "Calculated carbon footprints with the GHG Protocol and built the environmental performance indicators and monitoring KPIs that sit alongside them.",
+        "Structured and quality-controlled environmental datasets, applying validation checks so the reporting figures held up to review.",
+        "Contributed to supplier sustainability assessment datasets and ESG benchmarking exercises, and prepared CSRD readiness material and double materiality analysis."
+      ]
+    },
+    {
+      "title": "Research and Development Scientist",
+      "employer": "Vertiberry",
+      "dates": "Sep. 2024 – Jul. 2025",
+      "context": "AgTech and hydroponic production, Brussels",
+      "bullets": [
+        "Analysed environmental time-series data from cultivation systems to identify trends and optimise resource use and energy efficiency.",
+        "Evaluated relationships between lighting, energy consumption, environmental conditions and crop performance in multifactorial analyses."
+      ]
+    },
+    {
+      "title": "Sustainability Adviser",
+      "employer": "Green Stems Products",
+      "dates": "Sep. 2026 – Dec. 2026",
+      "context": "Compostable packaging and sustainable supply chains",
+      "bullets": [
+        "Built a Power BI product carbon-footprint tool to ISO 14067, documenting the assumptions so the estimates could be defended.",
+        "Structured environmental data to support performance assessment and identify improvement opportunities."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Expertise",
+      "type": "text",
+      "paras": [
+        "Assessment: energy performance, environmental constraints, climate risk, feasibility and CAPEX studies.\nRegulation: CSRD and ESRS, EU Taxonomy, groundwater and soil permitting context, ISO 14001.\nData: environmental indicators, carbon accounting (GHG Protocol, ISO 14067), GIS-ready datasets."
+      ]
+    },
+    {
+      "heading": "IT & Data",
+      "type": "skills",
+      "lines": [
+        "Excel, Power Query, Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Analytical and synthesis skills",
+        "Strong technical writing",
+        "Client communication"
+      ]
+    },
+    {
+      "heading": "Education",
+      "type": "education",
+      "items": [
+        {"lines": ["M.Sc. Environmental Bioengineering", "Université libre de Bruxelles (ULB)"]},
+        {"lines": ["B.Sc. Engineering Sciences", "Université libre de Bruxelles (ULB)"]}
+      ]
+    },
+    {
+      "heading": "Languages",
+      "type": "languages",
+      "items": [["French", "Bilingual"], ["English", "Bilingual"], ["Dutch", "In progress"]]
+    }
+  ]
+}

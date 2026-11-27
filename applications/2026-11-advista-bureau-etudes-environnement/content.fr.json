@@ -1,0 +1,145 @@
+{
+  "_source": {
+    "job": "ADVISTA, candidature spontanée, bureau d'études en environnement (Bruxelles et Wallonie)",
+    "url": "https://www.advista.be/emploi-bureau-etude-environnement/",
+    "language": "fr",
+    "date": "2026-11-16",
+    "sources": [
+      "data/experience_master.json",
+      "job_description_fr.txt (in this folder)"
+    ],
+    "verification_status": "PENDING USER VERIFICATION. IMPORTANT: this page is a spontaneous-application page, not a vacancy. It states 'Nous ne sommes actuellement pas en recrutement actif' and invites speculative applications to info@advista.be. Send it only if the applicant wants to be on file. Every bullet traces to an 'en' bullet in experience_master.json; no permit-application or BREEAM experience is claimed, because none is documented."
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Candidature spontanée, bureau d'études en environnement, ADVISTA",
+  "title": "Sustainability Analyst | Data Analytics | Environnement",
+  "summary": "Bioingénieur en environnement établi à Bruxelles, je cherche un bureau d'études où la rigueur technique compte autant que la clarté des dossiers. J'ai travaillé sur des études de préfaisabilité énergétique, des bilans carbone et des matrices CSRD, et je veux mettre cette expérience au service de vos dossiers de permis et d'incidences.",
+  "contact": [
+    {
+      "text": "1000 Bruxelles, Belgique"
+    },
+    {
+      "text": "+32 485 31 52 76"
+    },
+    {
+      "text": "thomaschacra@gmail.com",
+      "link": true
+    },
+    {
+      "text": "Permis B"
+    },
+    {
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE PROFESSIONNELLE",
+  "experience": [
+    {
+      "title": "Consultant énergie & environnement",
+      "employer": "Deplasse et Associés",
+      "dates": "Juin 2024 – Oct. 2024",
+      "context": "Bureau d'études en ingénierie énergétique, Bruxelles",
+      "bullets": [
+        "Évalué les performances énergétiques de bâtiments et les contraintes réglementaires associées (isolation, systèmes de chauffage, menuiseries).",
+        "Étudié la faisabilité juridique d'investissements et d'infrastructures énergétiques, dans le cadre bruxellois et wallon.",
+        "Préparé la démarche CSRD de clients, numérisé la matrice de double matérialité et rapporté le scoring énergétique dans le cadre du dispositif bruxellois Facilitateur Durable."
+      ]
+    },
+    {
+      "title": "Data & Sustainability Analyst",
+      "employer": "BetterBusiness",
+      "dates": "Déc. 2025 – Mai 2026",
+      "context": "Conseil en environnement et durabilité, Bruxelles",
+      "bullets": [
+        "Réalisé des bilans carbone selon le GHG Protocol et développé les indicateurs de performance environnementale qui les accompagnent.",
+        "Construit des référentiels de données et des outils Excel et Power BI pour des workflows de reporting ESG, avec contrôle qualité systématique.",
+        "Automatisé l'analyse de la certification ShiftingPact, 70 % plus rapide, et lancé une autoformation sur les normes ISO 9001, 14001 et 45001 avec participation à des analyses d'écart."
+      ]
+    },
+    {
+      "title": "Conseiller en durabilité",
+      "employer": "Green Stems Products",
+      "dates": "Sept. 2026 – Déc. 2026",
+      "context": "Emballages compostables et chaînes d'approvisionnement durables",
+      "bullets": [
+        "Développé un outil Power BI de calcul de l'empreinte carbone produit selon l'ISO 14067, hypothèses documentées et auditables.",
+        "Structuré les données environnementales de production pour évaluer la performance et cibler les améliorations."
+      ]
+    },
+    {
+      "title": "Scientifique R&D",
+      "employer": "Vertiberry",
+      "dates": "Sept. 2024 – Juil. 2025",
+      "context": "AgTech et production hydroponique, Bruxelles",
+      "bullets": [
+        "Analysé des séries temporelles environnementales pour identifier des tendances et optimiser l'efficacité énergétique des installations.",
+        "Construit des outils de suivi automatisés utilisés par les équipes opérationnelles."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Compétences",
+      "type": "text",
+      "paras": [
+        "Études : évaluation des incidences, études de préfaisabilité, contraintes réglementaires, veille.\nClimat : bilan carbone GHG Protocol, ISO 14067, adaptation et taxonomie européenne.\nNormes : ISO 14001, ISO 9001, CSRD et double matérialité."
+      ]
+    },
+    {
+      "heading": "Outils",
+      "type": "skills",
+      "lines": [
+        "Excel avancé, Power Query,",
+        "Power BI,",
+        "Python, SQL, Power Automate"
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Rigueur technique et rédactionnelle",
+        "Autonomie et curiosité",
+        "Communication client"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "En cours"
+        ]
+      ]
+    }
+  ]
+}
