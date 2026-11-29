@@ -105,6 +105,7 @@ def _demo_sources(chosen) -> list:
 
 def cmd_crawl(args) -> int:
     sources, keywords = reg.load(_csv(args.csv))
+    max_details = getattr(args, "max_details", None) or C.MAX_DETAIL_FETCHES_PER_SOURCE
     if getattr(args, "query", None):
         # a query names one saved search; the registry rows are not used
         chosen = _query_sources(args)
@@ -114,7 +115,8 @@ def cmd_crawl(args) -> int:
                        offline=args.offline, limit=args.limit,
                        label=args.label or "queries: " + ",".join(args.query),
                        verbose=not args.quiet,
-                       snapshot_dir=DEMO_DIR if getattr(args, "demo", False) else None)
+                       snapshot_dir=DEMO_DIR if getattr(args, "demo", False) else None,
+                       max_details=max_details)
         for line in report.lines():
             print(line)
         print(f"database: {args.db}")
@@ -166,7 +168,8 @@ def cmd_crawl(args) -> int:
     report = crawl(chosen, keywords, store, Path(args.cache),
                    offline=args.offline, limit=args.limit,
                    label=args.label or "", verbose=not args.quiet,
-                   snapshot_dir=DEMO_DIR if getattr(args, "demo", False) else None)
+                   snapshot_dir=DEMO_DIR if getattr(args, "demo", False) else None,
+                   max_details=max_details)
     for line in report.lines():
         print(line)
     print(f"database: {args.db}")
@@ -333,6 +336,21 @@ def cmd_stats(args) -> int:
     return 0
 
 
+def cmd_clear(args) -> int:
+    """Delete all recorded job postings, scores and run history."""
+    db_path = Path(args.db)
+    store = Store(db_path)
+    try:
+        deleted = store.clear_postings()
+    finally:
+        store.close()
+    out_path = Path(args.out)
+    if out_path.exists():
+        render(db_path, out_path)
+    print(f"deleted {deleted} recorded job posting(s) from {db_path}")
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # argument parsing
 # --------------------------------------------------------------------------- #
@@ -355,6 +373,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="run a saved query from data/job_finder/queries.json "
                         "(repeatable)")
     c.add_argument("--limit", type=int, help="stop after N sources")
+    c.add_argument("--max-details", type=int,
+                   default=C.MAX_DETAIL_FETCHES_PER_SOURCE,
+                   help="max candidate job links to open per source")
     c.add_argument("--label", help="label stored with the run")
     c.add_argument("--offline", action="store_true",
                    help="use the cache only, no network")
@@ -420,6 +441,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     t = sub.add_parser("stats", help="what is in the database")
     t.set_defaults(func=cmd_stats)
+
+    cl = sub.add_parser("clear", help="delete all recorded job postings")
+    cl.add_argument("--out", default=str(DEFAULT_REPORT),
+                    help="update rendered report if present")
+    cl.set_defaults(func=cmd_clear)
     return p
 
 

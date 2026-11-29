@@ -193,6 +193,7 @@ REQUEST_TIMEOUT = 20
 CACHE_TTL_HOURS = 12             # re-fetch a page only after this
 MAX_PAGES_PER_SOURCE = 3
 MAX_POSTINGS_PER_SOURCE = 80
+MAX_DETAIL_FETCHES_PER_SOURCE = 25   # candidate job links opened per source to verify job content
 
 # Sources we must never touch, regardless of what the registry says.
 NEVER_FETCH = ("linkedin.", "indeed.", "glassdoor.", "google.com/jobs")

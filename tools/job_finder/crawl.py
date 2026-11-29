@@ -11,7 +11,8 @@ from pathlib import Path
 from . import config as C
 from . import registry as reg
 from . import html as H
-from .adapters import (Context, extract_postings, find_careers_url)
+from .adapters import (Context, _country_code, extract_postings, find_careers_url)
+from .content import evaluate_job_page, is_header_or_hub_title
 from .fetch import Fetcher
 from .model import Keyword, Posting, Source, fold
 from .score import KeywordIndex, score
@@ -47,10 +48,116 @@ def fingerprint(title: str, employer: str, country: str) -> str:
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
 
 
+def _candidate_priority(p: Posting, index: KeywordIndex) -> tuple[int, int]:
+    """Open links whose titles already hint at relevant work first."""
+    hits = index.match(p)
+    max_w = max((kw.weight for kw, _ in hits), default=0)
+    return (-max_w, -len(hits))
+
+
+def _verify_and_enrich_postings(
+    postings: list[Posting],
+    adapter: str,
+    listing_url: str,
+    source: Source,
+    fetcher: Fetcher,
+    index: KeywordIndex,
+    today: date,
+    report: RunReport,
+    *,
+    max_details: int = C.MAX_DETAIL_FETCHES_PER_SOURCE,
+) -> tuple[list[Posting], int]:
+    """Open candidate job links, verify job-posting content, and extract text.
+
+    Returns ``(verified_postings, rejected_count)``. Postings that already hold
+    verified full descriptions (``single`` or rich ``jsonld``) pass through
+    without a redundant HTTP request; link-scraped candidates must open cleanly
+    and match real job-posting structure on the destination page.
+    """
+    if not postings:
+        return [], 0
+
+    ordered = sorted(postings, key=lambda p: _candidate_priority(p, index))
+    verified: list[Posting] = []
+    rejected = 0
+    detail_fetches = 0
+
+    for p in ordered:
+        if is_header_or_hub_title(p.title, p.employer):
+            rejected += 1
+            continue
+
+        # Already verified on the fetched page itself
+        if adapter == "single":
+            verified.append(p)
+            continue
+        if adapter == "jsonld" and len((p.description or "").strip()) >= 200:
+            verified.append(p)
+            continue
+        if not p.url or p.url == listing_url:
+            if len((p.description or "").strip()) >= 200:
+                verified.append(p)
+            else:
+                rejected += 1
+            continue
+
+        if detail_fetches >= max_details:
+            rejected += 1
+            continue
+
+        detail_fetches += 1
+        detail_resp = fetcher.get(p.url)
+        if not detail_resp.ok:
+            rejected += 1
+            continue
+        report.fetched += 1
+
+        ctype = (detail_resp.content_type or "").lower()
+        if "pdf" in ctype or p.url.lower().split("?")[0].endswith(".pdf"):
+            rejected += 1
+            continue
+
+        detail_page = H.parse(detail_resp.text)
+        verdict = evaluate_job_page(
+            detail_page,
+            base_url=detail_resp.url or p.url,
+            candidate_title=p.title,
+            employer=p.employer,
+            fallback_lang=p.language,
+            today=today,
+        )
+        if not verdict.is_job:
+            rejected += 1
+            continue
+
+        p.url = detail_resp.url or p.url
+        p.title = verdict.title or p.title
+        p.description = verdict.description
+        if verdict.employer and (
+            not p.employer or (p.employer == source.name and not source.is_employer)
+        ):
+            p.employer = verdict.employer
+        if verdict.location and not p.location:
+            p.location = verdict.location
+        if verdict.location and (not p.country or not source.country):
+            p.country = _country_code(verdict.location) or p.country
+        if verdict.language:
+            p.language = verdict.language
+        if verdict.salary and not p.salary:
+            p.salary = verdict.salary
+        p.posted = p.posted or verdict.posted
+        p.deadline = p.deadline or verdict.deadline
+        p.seniority = detect(p.title, p.description)
+        verified.append(p)
+
+    return verified, rejected
+
+
 def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
           cache_dir: Path, *, offline: bool = False, limit: int | None = None,
           label: str = "", verbose: bool = True,
-          snapshot_dir: Path | None = None) -> RunReport:
+          snapshot_dir: Path | None = None,
+          max_details: int = C.MAX_DETAIL_FETCHES_PER_SOURCE) -> RunReport:
     run_id = store.start_run(label or f"run {date.today()}")
     report = RunReport(run_id=run_id)
     fetcher = Fetcher(cache_dir, offline=offline, verbose=verbose)
@@ -102,17 +209,24 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
         report.fetched += 1
         # the registry cell can hold "fr/nl/en"; a posting has one language
         lang = source.language if len(source.language) == 2 else ""
+        initial_resp = resp
         ctx = Context(source=source, base_url=resp.url or url, today=today,
                       language=lang)
         postings, adapter = extract_postings(resp.text, ctx)
 
-        # A registry row with no listing_url points at a site root, and a root
-        # sells the company rather than its vacancies. When the first parse
-        # finds nothing, look for the careers page and try that before giving
-        # up. This is what stops a crawl from returning company names.
+        rejected_details = 0
+        if postings and snapshot is None:
+            postings, rejected_details = _verify_and_enrich_postings(
+                postings, adapter, ctx.base_url, source, fetcher, index,
+                today, report, max_details=max_details,
+            )
+
+        # A registry row with no listing_url (or a splash /careers page whose
+        # links turned out not to be postings) points at a hub rather than
+        # vacancies. Follow the careers/openings link and verify those too.
         followed = ""
         if not postings and not snapshot:
-            page = H.parse(resp.text) if resp.ok else None
+            page = H.parse(initial_resp.text) if initial_resp.ok else None
             careers = find_careers_url(page, ctx.base_url) if page else ""
             if careers and careers != url:
                 followed = careers
@@ -125,6 +239,13 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
                                    today=today, language=lang)
                     postings, adapter = extract_postings(resp2.text, ctx2)
                     resp = resp2
+                    if postings:
+                        postings, rej2 = _verify_and_enrich_postings(
+                            postings, adapter, ctx2.base_url, source, fetcher,
+                            index, today, report, max_details=max_details,
+                        )
+                        rejected_details += rej2
+
         # remember whether these came from a committed snapshot or the live
         # site, so the report can never present a snapshot as a real vacancy
         via = "snapshot" if snapshot is not None else "crawl"
@@ -132,12 +253,10 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
         kept_here = 0
         dropped = 0
         for p in postings:
-            # A job offer is never titled with the name of the company that
-            # posted it. When that happens the "posting" is really the
-            # company homepage, which reads as a website name in the report
-            # and carries no information. Refuse those outright rather than
-            # ranking them.
-            if fold(p.title) == fold(p.employer) or not p.title.strip():
+            # Refuse any residual company header or hub title outright.
+            if (fold(p.title) == fold(p.employer)
+                    or not p.title.strip()
+                    or is_header_or_hub_title(p.title, p.employer)):
                 dropped += 1
                 continue
             if not p.country:
@@ -147,7 +266,7 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
             if p.fingerprint in seen:
                 continue
             seen.add(p.fingerprint)
-            if not p.seniority.level:
+            if not p.seniority.level or p.description:
                 p.seniority = detect(p.title, p.description)
             b = score(p, source, index, today)
             is_new = store.upsert(p, run_id)
@@ -163,22 +282,21 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
         store.log_source(run_id, source.id, source.name, followed or url,
                          resp.status, "", len(postings), adapter, ms)
         if dropped and verbose:
-            print(f"        ! dropped {dropped} item(s) titled with the "
-                  f"company name")
+            print(f"        ! dropped {dropped} item(s) titled with a "
+                  f"company or careers header")
+        if rejected_details and verbose:
+            print(f"        ! rejected {rejected_details} link(s) without "
+                  f"verified job-posting content")
         if verbose:
             if postings:
-                print(f"        {len(postings)} postings via {adapter}"
+                print(f"        {len(postings)} verified postings via {adapter}"
                       f"{'  [cached]' if resp.from_cache else ''}")
             else:
-                # Say why a page produced nothing. "no-adapter" now usually
-                # means the page looked like a homepage rather than a
-                # vacancy list, which is the normal outcome for a company
-                # whose careers link was never captured in the registry.
                 reason = {
                     "no-adapter": "no vacancy list or posting found on the page",
                     "empty": "page had no readable text (JavaScript-only?)",
                     "error": "could not parse the HTML",
-                }.get(adapter, f"adapter {adapter}")
+                }.get(adapter, f"no verified job postings ({adapter})")
                 print(f"        ! {reason}{'  [cached]' if resp.from_cache else ''}")
 
     # anything not seen this run is no longer advertised

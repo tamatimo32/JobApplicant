@@ -15,8 +15,9 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
 _BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
-          "section", "article", "ul", "ol", "table", "header", "footer"}
+          "section", "article", "ul", "ol", "table", "header", "footer", "main"}
 _SKIP = {"script", "style", "noscript", "svg", "template"}
+_CHROME = {"nav", "footer", "aside"}
 
 
 @dataclass
@@ -28,8 +29,11 @@ class Anchor:
 @dataclass
 class Page:
     title: str = ""
+    h1: str = ""
+    lang: str = ""
     anchors: list[Anchor] = field(default_factory=list)
     text: str = ""
+    main_text: str = ""
     ld_json: list[dict] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
 
@@ -39,24 +43,35 @@ class _Reader(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.page = Page()
         self._skip_depth = 0
+        self._chrome_depth = 0
         self._in_title = False
+        self._in_h1 = False
+        self._h1_parts: list[str] = []
         self._anchor: Anchor | None = None
         self._anchor_depth = 0
         self._ld_buffer: list[str] = []
         self._in_ld = False
         self._text_parts: list[str] = []
+        self._main_parts: list[str] = []
 
     # ---------------------------------------------------------------- tags
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == "html" and a.get("lang") and not self.page.lang:
+            self.page.lang = a["lang"].strip().lower()[:2]
         if tag in _SKIP:
             self._skip_depth += 1
             if tag == "script" and a.get("type") == "application/ld+json":
                 self._in_ld = True
                 self._ld_buffer = []
             return
+        if tag in _CHROME:
+            self._chrome_depth += 1
         if tag == "title":
             self._in_title = True
+        elif tag == "h1" and not self.page.h1 and self._chrome_depth == 0:
+            self._in_h1 = True
+            self._h1_parts = []
         elif tag == "a" and a.get("href"):
             self._anchor = Anchor(href=a["href"], text="")
             self._anchor_depth = 1
@@ -67,6 +82,8 @@ class _Reader(HTMLParser):
                 self.page.meta[name.lower()] = content
         if tag in _BLOCK:
             self._text_parts.append("\n")
+            if self._chrome_depth == 0:
+                self._main_parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in _SKIP:
@@ -77,6 +94,11 @@ class _Reader(HTMLParser):
             return
         if tag == "title":
             self._in_title = False
+        elif tag == "h1" and self._in_h1:
+            self._in_h1 = False
+            h1 = re.sub(r"\s+", " ", "".join(self._h1_parts)).strip()
+            if h1 and not self.page.h1:
+                self.page.h1 = h1
         elif tag == "a" and self._anchor:
             self._anchor.text = re.sub(r"\s+", " ", self._anchor.text).strip()
             if self._anchor.text:
@@ -84,6 +106,10 @@ class _Reader(HTMLParser):
             self._anchor = None
         if tag in _BLOCK:
             self._text_parts.append("\n")
+            if self._chrome_depth == 0:
+                self._main_parts.append("\n")
+        if tag in _CHROME:
+            self._chrome_depth = max(0, self._chrome_depth - 1)
 
     # ---------------------------------------------------------------- data
     def handle_data(self, data):
@@ -93,9 +119,13 @@ class _Reader(HTMLParser):
             return
         if self._in_title:
             self.page.title += data
+        if self._in_h1:
+            self._h1_parts.append(data)
         if self._anchor is not None:
             self._anchor.text += data
         self._text_parts.append(data)
+        if self._chrome_depth == 0:
+            self._main_parts.append(data)
 
     def _flush_ld(self):
         blob = "".join(self._ld_buffer).strip()
@@ -120,6 +150,11 @@ class _Reader(HTMLParser):
         text = re.sub(r"[ \t\r\xa0]+", " ", text)
         text = re.sub(r"\n\s*\n+", "\n", text)
         self.page.text = text.strip()
+
+        main = "".join(self._main_parts)
+        main = re.sub(r"[ \t\r\xa0]+", " ", main)
+        main = re.sub(r"\n\s*\n+", "\n", main).strip()
+        self.page.main_text = main if len(main) >= 80 else self.page.text
 
 
 def parse(html: str) -> Page:

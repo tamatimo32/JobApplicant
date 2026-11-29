@@ -19,6 +19,17 @@ from typing import Optional
 
 from . import config as C
 from . import html as H
+from .content import (
+    ROLE_COMPOUND as _STRONG_COMPOUND,
+    ROLE_WORDS as _STRONG,
+    _norm_url,
+    clean_title as _clean_title,
+    detect_language,
+    evaluate_job_page,
+    has_role_word,
+    is_header_or_hub_title,
+    is_non_posting_url,
+)
 from .dates import parse_date, parse_deadline
 from .model import Posting, Source, fold
 from .seniority import detect
@@ -36,79 +47,97 @@ class Context:
 # helpers
 # --------------------------------------------------------------------------- #
 
-_STRONG = re.compile(
-    r"\b(intern|internship|trainee|graduate|junior|analyst|consultant|"
-    r"officer|assistant|advisor|adviser|specialist|engineer|researcher|"
-    r"scientist|coordinator|programme manager|program manager|manager|"
-    r"director|head|lead|stage|stagiaire|analyste|conseiller|ingenieur|"
-    r"charge de mission|expert|associate|assistant|environment|climate|"
-    r"carbon|energy|esg|durabilite|sustainability|environnement|"
-    r"biodiversity|water|waste|hse|qhse|sheq|ehs|hse|compliance|"
-    r"deskundige|ingenieur|analist|adviseur|medewerker|stagiair|stagiaire|"
-    r"onderzoeker|specialist|co(ö|o)rdinator|teamlead|directeur|"
-    r"gestionnaire|charg(e|é) de mission|technicien|responsable|"
-    r"referent|referent(e)|expert|auditeur|audit)\b")
-# The same vocabulary, but allowing a compound prefix: Dutch and German glue
-# words together ("milieudeskundige", "klimaatcoordinator"), so a strict word
-# boundary misses them.
-_STRONG_COMPOUND = re.compile(
-    r"(?:[a-z]{3,})?(intern|internship|trainee|analyst|analist|consultant|"
-    r"officer|assistant|advisor|adviseur|specialist|engineer|ingenieur|"
-    r"researcher|onderzoeker|coordinator|co(ö|o)rdinator|manager|"
-    r"deskundige|medewerker|stagiair|stagiaire|technicien|responsable|"
-    r"gestionnaire|duurzaamheid|sustainability|environment|environnement|"
-    r"compliance|auditeur)\b")
+# URLs that point to a specific job detail page rather than a bare /careers hub.
+_URL_JOB_DETAIL = re.compile(
+    r"(/job_display/|/job-detail|/viewjob|/requisition|"
+    r"/job/[^/?#]+|/poste/[^/?#]+|/annonce/[^/?#]+|"
+    r"/jobs/[^/?#]+|/vacanc(?:y|ies)/[^/?#]+|/vacatures?/[^/?#]+|"
+    r"/positions?/[^/?#]+|/openings?/[^/?#]+|"
+    r"/offres?-d?-?emploi/[^/?#]+|/emplois?/[^/?#]+|"
+    r"/stellenangebote?/[^/?#]+|"
+    r"/careers?/(?:jobs?/|[^/?#]*\d{3,})|"
+    r"[?&](?:gh_jid|job[_-]?id|jid|requisition[_-]?id|vacancy[_-]?id)=\w+)",
+    re.IGNORECASE,
+)
 
-_URL_POSTING = re.compile(
-    r"(/job[s]?/|/job_display/|/vacanc|/career[s]?/|/offre[s]?-?d?e?mploi|"
-    r"/stellenangebot|/emploi[s]?/|/positions?/|/opening|/requisition|"
-    r"/job-detail|/viewjob|/detail/|/poste[s]?/|/annonce)", re.IGNORECASE)
+# Functional/domain words that distinguish a role-less job slug ("Études
+# patrimoniales", "Carbon Accounting") from a bare person name ("Sarah Janssens").
+_JOB_TOPIC_HINT = re.compile(
+    r"\b(sustainability|durabilite|duurzaamheid|nachhaltigkeit|"
+    r"environment\w*|environnement\w*|milieu\w*|umwelt\w*|"
+    r"climate|klimaat|klima|carbon|carbone|energy|energie|"
+    r"water|waste|afval|dechets|biodiversit\w*|nature|"
+    r"esg|rse|csr|csrd|qhse|hse|sheq|ehs|iso|lca|"
+    r"compliance|conformite|policy|audit|consulting|advisory|"
+    r"engineering|research|science|data|analytics|software|it|"
+    r"agronom\w*|agricult\w*|supply chain|procurement|logistics|"
+    r"finance|legal|marketing|communications?|operations|quality|"
+    r"etudes|patrimoniales|project\w*|projekt\w*)\b"
+)
+
+_ATS_HOSTS = (
+    "greenhouse.io", "lever.co", "myworkdayjobs.com", "smartrecruiters.com",
+    "recruitee.com", "personio.de", "personio.com", "teamtailor.com",
+    "workable.com", "bamboohr.com", "ashbyhq.com", "avature.net",
+    "jobvite.com", "icims.com", "successfactors.eu", "successfactors.com",
+    "taleo.net", "cvwarehouse.com", "jobtoolz.com", "connexys.nl", "otalent.be",
+)
 
 _NOISE = re.compile(
     r"\b(login|log in|sign in|register|subscribe|newsletter|privacy|cookies?|"
     r"terms|about us|contact|faq|sitemap|search|home|back to|apply now|"
     r"save this job|email me jobs|view all|see all|read more|share|"
-    r"connexion|s'inscrire|mentions legales|nous contacter|accueil)\b")
+    r"connexion|s'inscrire|mentions legales|nous contacter|accueil|"
+    r"spontaneous application|candidature spontanee|open sollicitatie)\b")
 
 
 def _same_site(url: str, base: str) -> bool:
-    a = up.urlsplit(url).netloc.replace("www.", "")
-    b = up.urlsplit(base).netloc.replace("www.", "")
+    a = up.urlsplit(url).netloc.lower().removeprefix("www.")
+    b = up.urlsplit(base).netloc.lower().removeprefix("www.")
     return bool(a) and (a == b or a.endswith("." + b) or b.endswith("." + a))
 
 
-def _clean_title(text: str) -> str:
-    text = re.sub(r"\s+", " ", text or "").strip(" -|–—·•\n\t")
-    # boards suffix the employer and the city; cut at the first separator
-    for sep in (" | ", " – ", " — ", " · "):
-        if sep in text and len(text.split(sep)[0]) > 12:
-            text = text.split(sep)[0]
-            break
-    return text.strip()
+def _is_ats_host(url: str) -> bool:
+    host = up.urlsplit(url).netloc.lower()
+    return any(host == h or host.endswith("." + h) for h in _ATS_HOSTS)
 
 
-def _looks_like_posting(anchor: H.Anchor, base: str) -> bool:
+def _looks_like_posting(anchor: H.Anchor, base: str, employer: str = "") -> bool:
     href = up.urljoin(base, anchor.href)
     if not href.startswith("http"):
         return False
-    if not _same_site(href, base) and not _URL_POSTING.search(href):
+    if is_non_posting_url(href, base):
         return False
-    text = (anchor.text or "").strip()
-    if len(text) < 8 or len(text) > 160:
+    detail_url = bool(_URL_JOB_DETAIL.search(href))
+    if not _same_site(href, base) and not _is_ats_host(href) and not detail_url:
         return False
-    if _NOISE.search(fold(text)) and not _STRONG.search(fold(text)):
+
+    raw_text = (anchor.text or "").strip()
+    title = _clean_title(raw_text, employer)
+    if len(title) < 6 or len(title) > 160:
         return False
-    # A URL that looks like a posting is strong evidence on its own: real job
-    # titles are frequently two words ("Stagiair duurzaamheid", "Data analist
-    # energie"), and requiring four words silently dropped them. Before
-    # 2026-11-13 this rejected every short Dutch and French title.
-    if _URL_POSTING.search(href) and len(text.split()) >= 2:
+    if is_header_or_hub_title(title, employer):
+        return False
+    folded = fold(title)
+    has_role = has_role_word(title)
+    if _NOISE.search(folded) and not has_role:
+        return False
+
+    words = title.split()
+    # Explicit role noun in a 2+ word anchor ("Stagiair duurzaamheid",
+    # "Data analist energie", "Junior Sustainability Analyst")
+    if len(words) >= 2 and has_role:
         return True
-    if len(text.split()) >= 2 and (_STRONG.search(fold(text))
-                                   or _STRONG_COMPOUND.search(fold(text))):
-        return True
-    # long, sentence-like anchors are usually cards
-    return bool(_STRONG.search(fold(text))) and len(text.split()) >= 4
+
+    # A specific job-detail URL (/vacatures/1001, /job/slug, ?gh_jid=...) still
+    # needs either a numeric job ID or a functional/domain topic word so random
+    # two-word person names ("Sarah Janssens") on employee pages never slip in.
+    if detail_url and len(words) >= 2:
+        has_id = bool(re.search(r"\d{2,}", up.urlsplit(href).path + up.urlsplit(href).query))
+        if has_id or _JOB_TOPIC_HINT.search(folded):
+            return True
+
+    return False
 
 
 # --------------------------------------------------------------------------- #
@@ -124,10 +153,17 @@ _CAREERS_TEXT = re.compile(
     r"rejoignez|emplois?|offres? d emploi|stellen|karriere|stellenangebote|"
     r"offene stellen|arbeite bei|trabaja|empleo)\b")
 
+_OPENINGS_TEXT = re.compile(
+    r"\b(open positions?|current openings?|job openings?|all jobs|view jobs|"
+    r"search jobs|see all|vacancies|vacatures|alle vacatures|bekijk vacatures|"
+    r"nos offres|offres d emploi|voir les offres|toutes nos offres|"
+    r"offene stellen|stellenangebote)\b")
+
 _CAREERS_HREF = re.compile(
     r"(/careers?\b|/jobs?\b|/jobs?[-_/]|/vacanc|/werken-bij|/werkenbij|"
     r"/carrieres?|/karriere|/emplois?\b|/offres?-emploi|/stellenangebote?|"
-    r"/join-us|/work-with-us|/open-positions|/job-openings)", re.IGNORECASE)
+    r"/join-us|/work-with-us|/open-positions|/job-openings|/search-jobs)",
+    re.IGNORECASE)
 
 # Pages that contain the words "careers" or "jobs" but are not a listing:
 # press releases, job-alert signups, employee testimonials.
@@ -140,14 +176,12 @@ _CAREERS_NOISE = re.compile(
 def find_careers_url(page: H.Page, base_url: str) -> str:
     """The best careers/listing URL linked from a page, or "".
 
-    Used when a registry row has no ``listing_url``: most rows point at a site
-    root, and fetching the root yields marketing copy rather than vacancies.
-    Following the careers link first is what makes a crawl return jobs.
-
-    Scoring prefers anchors whose *href* looks like a careers path, then
-    anchors whose *text* does, and penalises obvious non-listing pages.
+    Used when a registry row has no ``listing_url`` or when ``listing_url`` is
+    a corporate careers splash page that links out to the actual vacancy list
+    or ATS board.
     """
     best, best_score = "", 0
+    norm_base = _norm_url(base_url) if base_url else ""
     for a in page.anchors:
         href = (a.href or "").strip()
         text = (a.text or "").strip()
@@ -156,16 +190,23 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
         url = up.urljoin(base_url, href)
         if not url.startswith("http"):
             continue
-        if not _same_site(url, base_url):
+        if norm_base and _norm_url(url) == norm_base:
+            continue
+        ats = _is_ats_host(url)
+        if not _same_site(url, base_url) and not ats:
             continue
         folded = fold(f"{href} {text}")
         if _CAREERS_NOISE.search(folded):
             continue
 
         score = 0
+        if ats:
+            score += 3
         if _CAREERS_HREF.search(href):
             score += 3
         if _CAREERS_TEXT.search(fold(text)):
+            score += 2
+        if _OPENINGS_TEXT.search(fold(text)):
             score += 2
         if _CAREERS_TEXT.search(fold(up.urlsplit(url).path.replace("/", " "))):
             score += 1
@@ -189,22 +230,26 @@ class JsonLdAdapter:
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
         out: list[Posting] = []
         for item in H.job_postings(page, ctx.base_url):
-            title = _clean_title(item["title"])
-            if not title:
+            emp = item["employer"] or ctx.source.name
+            title = _clean_title(item["title"], emp)
+            if not title or is_header_or_hub_title(title, emp):
                 continue
             url = item["url"] or ctx.base_url
+            desc = item["description"] or ""
+            lang = detect_language(
+                desc, item["language"] or page.lang, ctx.language)
             p = Posting(
                 url=url,
                 title=title,
                 raw_title=item["title"],
-                employer=item["employer"] or ctx.source.name,
+                employer=emp,
                 # the posting states its own country; trust it over the source,
                 # because one careers page can advertise several countries
                 country=_country_code(item["location"]) or ctx.source.country,
                 location=item["location"],
-                language=(item["language"] or ctx.language)[:2],
+                language=(lang or "")[:2],
                 salary=item["salary"],
-                description=item["description"] or "",
+                description=desc,
                 posted=parse_date(item["date_posted"], ctx.today),
                 deadline=parse_date(item["valid_through"], ctx.today),
                 source_id=ctx.source.id,
@@ -353,26 +398,48 @@ class LinkListAdapter:
     """The fallback for any board: follow posting-shaped anchors."""
 
     name = "links"
+    base = ""
+    employer = ""
 
     def match(self, page: H.Page) -> bool:
-        return self._count(page) >= 3
+        n = self._count(page)
+        if n >= 3:
+            return True
+        # Small consultancies often have only 1 or 2 open vacancies at a time.
+        # Accept 1-2 links when they carry both a job-detail URL and an explicit
+        # role noun, provided the page itself is not already a single posting.
+        if n >= 1 and not SinglePostingAdapter(employer=self.employer).match(page):
+            return self._strong_count(page) >= 1
+        return False
 
     def _count(self, page: H.Page) -> int:
-        return sum(1 for a in page.anchors if _looks_like_posting(a, self.base))
+        return sum(1 for a in page.anchors
+                   if _looks_like_posting(a, self.base, self.employer))
+
+    def _strong_count(self, page: H.Page) -> int:
+        total = 0
+        for a in page.anchors:
+            if not _looks_like_posting(a, self.base, self.employer):
+                continue
+            href = up.urljoin(self.base, a.href)
+            if _URL_JOB_DETAIL.search(href) and has_role_word(a.text or ""):
+                total += 1
+        return total
 
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
         self.base = ctx.base_url
+        self.employer = ctx.source.name
         out, seen = [], set()
         for a in page.anchors:
-            if not _looks_like_posting(a, ctx.base_url):
+            if not _looks_like_posting(a, ctx.base_url, ctx.source.name):
                 continue
             url = up.urljoin(ctx.base_url, a.href)
-            key = fold(_clean_title(a.text))
-            if url in seen or key in seen:
+            title = _clean_title(a.text, ctx.source.name)
+            key = fold(title)
+            if not title or url in seen or key in seen:
                 continue
             seen.add(url)
             seen.add(key)
-            title = _clean_title(a.text)
             p = Posting(
                 url=url, title=title, raw_title=a.text,
                 employer=ctx.source.name, country=ctx.source.country,
@@ -386,60 +453,53 @@ class LinkListAdapter:
 
 
 class SinglePostingAdapter:
-    """A careers page with exactly one open role, or a direct posting URL.
+    """A direct posting URL or careers page advertising one concrete role.
 
-    The title comes from the page ``<title>``, which is almost always right,
-    and the body text becomes the description so keyword scoring still works.
+    Uses ``evaluate_job_page`` so company homepages AND generic ``/careers``
+    landing pages ("Careers at X", "Join our team", "Werken bij Y") are never
+    mistaken for job postings.
     """
 
     name = "single"
 
-    # Signals that a page is actually advertising a vacancy rather than being
-    # a company homepage. Before 2026-11-13 this adapter matched *any* page
-    # with 200+ characters of text, which is every homepage on the internet,
-    # so a crawl of the registry produced one fake "posting" per company
-    # titled with its marketing strapline ("Aquafin | Water zuiveren voor een
-    # betere wereld"). That is what made the report read as a list of
-    # companies instead of vacancies.
-    _JOB_WORDS = (
-        "job", "jobs", "vacanc", "vacature", "offre", "emploi", "stelle",
-        "position", "career", "carriere", "sollicit", "apply", "recruit",
-        "hiring", "traineeship", "internship", "stage", "cdd", "cdi",
-        "full-time", "part-time", "voltijds", "deeltijds",
-    )
+    def __init__(self, employer: str = "") -> None:
+        self.employer = employer
 
     def match(self, page: H.Page) -> bool:
-        text = page.text or ""
-        if len(text) < 200:
-            return False
-        title = fold(page.title or "")
-        body = fold(text[:4000])
-        # A vacancy page names the role and usually says how to apply.
-        has_role_word = any(w in title for w in self._JOB_WORDS) or \
-            any(w in body for w in self._JOB_WORDS)
-        if not has_role_word:
-            return False
-        # A homepage title is usually "Brand | strapline". A job page title
-        # is usually the role, often followed by the employer.
-        if "|" in (page.title or "") and not any(
-                w in title for w in self._JOB_WORDS):
-            return False
-        return True
+        verdict = evaluate_job_page(page, employer=self.employer)
+        return verdict.is_job
 
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
-        title = _clean_title(page.title)
         employer = ctx.source.name
+        verdict = evaluate_job_page(
+            page, base_url=ctx.base_url, employer=employer,
+            fallback_lang=ctx.language, today=ctx.today,
+        )
+        if not verdict.is_job:
+            return []
+        title = verdict.title
         if " at " in title.lower():
             head, _, tail = title.partition(" at ")
-            title, employer = _clean_title(head), _clean_title(tail)
+            cleaned_head = _clean_title(head, tail)
+            if cleaned_head and not is_header_or_hub_title(cleaned_head, tail):
+                title = cleaned_head
+                employer = _clean_title(tail) or employer
+        if is_header_or_hub_title(title, employer):
+            return []
         p = Posting(
-            url=ctx.base_url, title=title or ctx.source.name,
-            raw_title=page.title, employer=employer,
-            country=ctx.source.country,
-            location=page.meta.get("og:locality", ""),
-            language=ctx.language,
-            description=H.strip_tags(page.text)[:6000],
-            source_id=ctx.source.id, source_name=ctx.source.name,
+            url=ctx.base_url,
+            title=title,
+            raw_title=page.h1 or page.title,
+            employer=verdict.employer or employer,
+            country=_country_code(verdict.location) or ctx.source.country,
+            location=verdict.location or page.meta.get("og:locality", ""),
+            language=verdict.language or ctx.language,
+            salary=verdict.salary,
+            posted=verdict.posted,
+            deadline=verdict.deadline,
+            description=verdict.description[:6000],
+            source_id=ctx.source.id,
+            source_name=ctx.source.name,
             adapter=self.name,
         )
         p.seniority = detect(p.title, p.description)
@@ -450,9 +510,12 @@ ADAPTERS = [JsonLdAdapter(), EuroBrusselsAdapter(), LinkListAdapter(),
             SinglePostingAdapter()]
 
 
-def pick_adapter(page: H.Page, base_url: str):
+def pick_adapter(page: H.Page, base_url: str, employer: str = ""):
     LinkListAdapter.base = base_url      # set before match() is called
+    LinkListAdapter.employer = employer
     for adapter in ADAPTERS:
+        if isinstance(adapter, SinglePostingAdapter):
+            adapter.employer = employer
         try:
             if adapter.match(page):
                 return adapter
@@ -504,7 +567,7 @@ def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
     if not page.anchors and not page.text and not page.ld_json:
         return [], "empty"
 
-    adapter = pick_adapter(page, ctx.base_url)
+    adapter = pick_adapter(page, ctx.base_url, ctx.source.name)
     if adapter is None:
         return [], "no-adapter"
     try:
@@ -514,9 +577,10 @@ def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
 
     out = []
     for p in postings[:C.MAX_POSTINGS_PER_SOURCE]:
-        if not p.title:
+        if not p.title or is_header_or_hub_title(p.title, p.employer):
             continue
-        p.deadline = p.deadline or parse_deadline(page.text[:4000], ctx.today)
+        if adapter.name == "single":
+            p.deadline = p.deadline or parse_deadline(page.text[:4000], ctx.today)
         if not p.country:
             p.country = ctx.source.country
         out.append(p)

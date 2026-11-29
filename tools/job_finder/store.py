@@ -315,6 +315,29 @@ class Store:
             "SELECT * FROM source_status WHERE run_id=? ORDER BY error DESC, name",
             (run_id,))]
 
+    # -------------------------------------------------------------- deletion
+    def delete_posting(self, fingerprint: str) -> bool:
+        """Delete a single recorded posting and its score."""
+        self.con.execute("DELETE FROM scores WHERE fingerprint=?", (fingerprint,))
+        cur = self.con.execute(
+            "DELETE FROM postings WHERE fingerprint=?", (fingerprint,))
+        self.con.commit()
+        return cur.rowcount > 0
+
+    def clear_postings(self) -> int:
+        """Delete all recorded job postings, scores and run history."""
+        count = int(self.con.execute(
+            "SELECT COUNT(*) FROM postings").fetchone()[0])
+        self.con.execute("DELETE FROM scores")
+        self.con.execute("DELETE FROM postings")
+        self.con.execute("DELETE FROM source_status")
+        self.con.execute("DELETE FROM runs")
+        self.con.commit()
+        return count
+
+    def close(self) -> None:
+        self.con.close()
+
 
 def _d(value: date | None) -> str | None:
     return value.isoformat() if value else None

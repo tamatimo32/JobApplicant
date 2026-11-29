@@ -547,10 +547,6 @@ class ReportTest(unittest.TestCase):
             self.assertIn("How the number is made", html)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class DemoCommandTest(unittest.TestCase):
     """The documented `demo` command must work with no arguments.
 
@@ -768,3 +764,264 @@ class PreviewSetupTest(unittest.TestCase):
     def test_generated_database_is_gitignored(self):
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("data/job_finder/opportunities.db", ignored)
+
+
+class JobContentVerificationTest(unittest.TestCase):
+    """Crawl must open candidate links, verify real job-posting content, and
+    reject company headers, sector menus and random employee names."""
+
+    def _ctx(self, name="EcoConsult", url="https://www.ecoconsult.be/careers"):
+        return Context(
+            source=Source(
+                id="company-BE-ecoconsult", name=name, category="company",
+                country="BE", url="https://www.ecoconsult.be",
+                listing_url=url, language="en", sector="env_consulting",
+                size="sme", access="open", fit="high", priority=1,
+                verified="yes", notes=""),
+            base_url=url, language="en", today=date(2026, 11, 29))
+
+    def test_careers_splash_headers_are_never_mistaken_for_single_postings(self):
+        for title, body in [
+            ("Careers at AB InBev | Join Us",
+             "At AB InBev we build a future with more cheers. Explore our "
+             "culture, diversity and inclusion, benefits and search jobs."),
+            ("Werken bij Argenta | Vacatures",
+             "Ontdek het leven bij Argenta, onze bedrijfscultuur, collega's "
+             "en waarom werken bij ons het verschil maakt voor jouw loopbaan."),
+            ("Join our team - 3E",
+             "Work with talented colleagues in renewable energy across Europe. "
+             "Discover our values, flexible culture and open positions."),
+        ]:
+            html = f"<html><head><title>{title}</title></head><body><h1>{title}</h1><p>{body}</p></body></html>"
+            with self.subTest(title=title):
+                postings, adapter = extract_postings(html, self._ctx())
+                self.assertEqual(postings, [])
+                self.assertEqual(adapter, "no-adapter")
+
+    def test_company_headers_and_random_names_are_filtered_from_link_lists(self):
+        listing = """<html><head><title>Careers | EcoConsult</title></head><body>
+        <nav>
+          <a href="/en/water-and-environment">Water &amp; Environment</a>
+          <a href="/en/energy-and-climate">Energy &amp; Climate</a>
+          <a href="/careers">Careers at EcoConsult</a>
+          <a href="/careers/our-culture">Our Culture</a>
+        </nav>
+        <section>
+          <h2>Meet our colleagues</h2>
+          <a href="/careers/stories/sarah-janssens">Sarah Janssens</a>
+          <a href="/careers/thomas-dupont">Thomas Dupont</a>
+          <a href="/jobs/marie-laurent">Marie Laurent</a>
+        </section>
+        <section>
+          <h2>Open roles</h2>
+          <a href="/jobs/101">Junior Sustainability Analyst</a>
+          <a href="/jobs/102">Chargé de mission Bilan Carbone</a>
+          <a href="/jobs/103">Environmental Compliance Intern</a>
+        </section>
+        </body></html>"""
+        postings, adapter = extract_postings(listing, self._ctx())
+        self.assertEqual(adapter, "links")
+        titles = {p.title for p in postings}
+        self.assertEqual(titles, {
+            "Junior Sustainability Analyst",
+            "Chargé de mission Bilan Carbone",
+            "Environmental Compliance Intern",
+        })
+
+    def test_crawl_opens_links_verifies_job_keywords_and_scores_real_content(self):
+        from job_finder.crawl import crawl
+
+        listing_url = "https://www.ecoconsult.be/careers"
+        listing_html = """<html><head><title>Careers | EcoConsult</title></head><body>
+        <ul>
+          <li><a href="/jobs/101">Junior Sustainability Analyst</a></li>
+          <li><a href="/jobs/102">Chargé de mission Bilan Carbone</a></li>
+          <li><a href="/jobs/103">Jan Peeters - Senior Consultant</a></li>
+          <li><a href="/jobs/104">ESG Data Intern</a></li>
+        </ul></body></html>"""
+
+        real_en = """<html lang="en"><head><title>Junior Sustainability Analyst | EcoConsult</title></head>
+        <body>
+          <nav>Home · Services · Sustainability · Contact · Cookie Policy</nav>
+          <main>
+            <h1>Junior Sustainability Analyst</h1>
+            <p>About the role: In this role you will support SME clients on CSRD
+            reporting, double materiality assessments, GHG Protocol carbon
+            accounting and Power BI dashboards.</p>
+            <p>Your profile: Master's degree in environmental engineering,
+            0-2 years of experience, fluent in English and French.</p>
+            <p>What we offer: Permanent contract, full-time in Brussels with
+            hybrid working. Apply now by sending your CV and cover letter.</p>
+          </main>
+          <footer>All rights reserved EcoConsult 2026</footer>
+        </body></html>"""
+
+        real_fr = """<html lang="fr"><head><title>Chargé de mission Bilan Carbone - EcoConsult</title></head>
+        <body>
+          <main>
+            <h1>Chargé de mission Bilan Carbone</h1>
+            <p>Description du poste : Vos missions portent sur la réalisation de
+            bilan carbone, analyse de cycle de vie (ISO 14067) et EcoVadis.</p>
+            <p>Votre profil : Nous recherchons un diplôme de bioingénieur ou
+            master avec une première expérience (0 à 2 ans).</p>
+            <p>Nous offrons : Contrat CDI temps plein à Bruxelles. Envoyez votre
+            CV et lettre de motivation pour postuler.</p>
+          </main>
+        </body></html>"""
+
+        # Anchor looked like a role, but the destination page is an employee bio!
+        fake_bio = """<html lang="en"><head><title>Jan Peeters - Senior Consultant</title></head>
+        <body><main>
+          <h1>Jan Peeters</h1>
+          <p>Jan joined EcoConsult in Antwerp four years ago. Every morning he
+          cycles along the river before advising industrial clients on water
+          stewardship and circular economy projects across Belgium.</p>
+        </main></body></html>"""
+
+        closed_job = """<html lang="en"><head><title>ESG Data Intern</title></head>
+        <body><main><h1>ESG Data Intern</h1>
+          <p>Sorry, this job is no longer available and the position has been filled.</p>
+        </main></body></html>"""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = Path(tmp) / "cache"
+            db_path = Path(tmp) / "jobs.db"
+            f = Fetcher(cache_dir, offline=True)
+            f._write_cache(listing_url, listing_html, "text/html")
+            f._write_cache("https://www.ecoconsult.be/jobs/101", real_en, "text/html")
+            f._write_cache("https://www.ecoconsult.be/jobs/102", real_fr, "text/html")
+            f._write_cache("https://www.ecoconsult.be/jobs/103", fake_bio, "text/html")
+            f._write_cache("https://www.ecoconsult.be/jobs/104", closed_job, "text/html")
+
+            source = self._ctx().source
+            store = Store(db_path)
+            try:
+                rep = crawl([source], CORE, store, cache_dir,
+                            offline=True, verbose=False)
+                rows = store.ranked(include_excluded=True)
+            finally:
+                store.close()
+
+            self.assertEqual(rep.postings, 2)
+            self.assertEqual(len(rows), 2)
+            by_title = {r["title"]: r for r in rows}
+            self.assertIn("Junior Sustainability Analyst", by_title)
+            self.assertIn("Chargé de mission Bilan Carbone", by_title)
+            self.assertNotIn("Jan Peeters - Senior Consultant", by_title)
+            self.assertNotIn("ESG Data Intern", by_title)
+
+            en_row = by_title["Junior Sustainability Analyst"]
+            # Nav/footer chrome stripped; actual job description captured & scored
+            self.assertIn("CSRD", en_row["description"])
+            self.assertNotIn("Cookie Policy", en_row["description"])
+            self.assertGreaterEqual(en_row["s_keyword"], 25)
+
+            fr_row = by_title["Chargé de mission Bilan Carbone"]
+            self.assertEqual(fr_row["language"], "fr")
+            self.assertIn("ISO 14067", fr_row["description"])
+            self.assertGreaterEqual(fr_row["s_keyword"], 20)
+
+
+class DeletePostingsServerTest(unittest.TestCase):
+    """The report HTML and serve_report.py must let the user delete postings."""
+
+    def test_delete_single_and_clear_all_via_http_server(self):
+        import json
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        import serve_report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "opportunities.db"
+            out_html = Path(tmp) / "opportunities.html"
+            store = Store(db)
+            run = store.start_run("test")
+            index = KeywordIndex(CORE)
+            fps = []
+            for i, title in enumerate(["Junior Carbon Analyst", "ESG Data Analyst"]):
+                p = a_posting(title=title, url=f"https://example.org/jobs/{i}")
+                p.fingerprint = fingerprint(p.title, p.employer, p.country)
+                fps.append(p.fingerprint)
+                store.upsert(p, run)
+                store.save_score(p.fingerprint, score(p, None, index, date(2026, 11, 29)))
+            store.finish_run(run, 2, 2, 2)
+            store.close()
+
+            handler = serve_report.make_handler(db, "Ranked opportunities", out_html=out_html)
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            self.addCleanup(srv.shutdown)
+            self.addCleanup(srv.server_close)
+
+            base = f"http://127.0.0.1:{port}"
+            with urllib.request.urlopen(f"{base}/") as r:
+                page = r.read().decode("utf-8")
+            self.assertIn('id="clear-all"', page)
+            self.assertIn("Delete recorded postings (2)", page)
+            self.assertIn("CSRD reporting, GHG Protocol", page)
+
+            # Delete a single posting
+            req_one = urllib.request.Request(
+                f"{base}/api/postings/delete",
+                data=json.dumps({"fingerprint": fps[0]}).encode("utf-8"),
+                method="POST",
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req_one) as r:
+                res_one = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(res_one, {"ok": True, "deleted": 1})
+
+            # Clear all remaining recorded postings
+            req_all = urllib.request.Request(
+                f"{base}/api/postings/clear",
+                data=b"",
+                method="POST",
+                headers={"Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req_all) as r:
+                res_all = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(res_all, {"ok": True, "deleted": 1})
+
+            with urllib.request.urlopen(f"{base}/") as r:
+                empty_page = r.read().decode("utf-8")
+            self.assertIn("Delete recorded postings (0)", empty_page)
+            self.assertIn("No recorded job postings", empty_page)
+
+            s2 = Store(db)
+            try:
+                self.assertEqual(s2.stats()["postings"], 0)
+                self.assertEqual(s2.stats()["runs"], 0)
+            finally:
+                s2.close()
+
+    def test_cli_clear_subcommand(self):
+        import jobfinder
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "opportunities.db"
+            out = Path(tmp) / "opportunities.html"
+            store = Store(db)
+            run = store.start_run("t")
+            p = a_posting()
+            p.fingerprint = fingerprint(p.title, p.employer, p.country)
+            store.upsert(p, run)
+            store.save_score(p.fingerprint, score(p, None, KeywordIndex(CORE), date(2026, 11, 29)))
+            store.finish_run(run, 1, 1, 1)
+            store.close()
+            report.render(db, out, run_id=run)
+
+            rc = jobfinder.main(["--db", str(db), "clear", "--out", str(out)])
+            self.assertEqual(rc, 0)
+            s2 = Store(db)
+            try:
+                self.assertEqual(s2.stats()["postings"], 0)
+            finally:
+                s2.close()
+            self.assertIn("No recorded job postings", out.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
