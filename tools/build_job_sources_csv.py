@@ -8,7 +8,9 @@ Two things come out of this, both written to google_drive/ (git-ignored):
 
 The data lives in data/job_sources/*.py, one module per country plus a
 sources module and a keyword table. Edit those, not the CSV: this script
-overwrites the CSV on every run.
+overwrites the CSV on every run. Listing URLs are merged by stable row id
+from data/job_finder/listings.csv (or --listings PATH), so they survive rebuilds.
+Use tools/sync_listings.py to import a new filled registry into that tracked file.
 
     python3 tools/build_job_sources_csv.py
     python3 tools/build_job_sources_csv.py --check   # validate only
@@ -27,9 +29,11 @@ sys.path.insert(0, str(ROOT))
 
 from data.job_sources import keywords  # noqa: E402
 from data.job_sources.model import Row  # noqa: E402
+from job_finder.listings import load_listings, merge_listings  # noqa: E402
 
 OUT_CSV = ROOT / "google_drive" / "job_sources_registry.csv"
 OUT_SUMMARY = ROOT / "google_drive" / "job_sources_summary.md"
+DEFAULT_LISTINGS = ROOT / "data" / "job_finder" / "listings.csv"
 
 MODULES = [
     "data.job_sources.sources",
@@ -169,10 +173,20 @@ def write_summary(rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="validate without writing")
+    ap.add_argument("--listings", type=pathlib.Path, default=DEFAULT_LISTINGS,
+                    help="CSV with id,listing_url (default: tracked listings.csv)")
     args = ap.parse_args()
 
     rows = collect()
     assign_ids(rows)
+    try:
+        applied, unknown = merge_listings(rows, load_listings(args.listings))
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
+    print(f"listings: {applied} URLs merged from {args.listings}")
+    if unknown:
+        print("warning: listing ids not in registry: " + ", ".join(unknown),
+              file=sys.stderr)
     problems = validate(rows)
 
     if problems:
