@@ -8,9 +8,54 @@ account. The whole thing is about 2,000 lines across nine small modules.
 
 ---
 
+## Updating listing URLs from a CSV
+
+The crawler already fetches `listing_url` in preference to a source's root
+`url`. Careers-page discovery is used only when no listing URL is supplied.
+Import the filled CSV once, then rebuild the registry:
+
+```bash
+python3 tools/sync_listings.py google_drive/job_sources_registry_filled.csv
+python3 tools/build_job_sources_csv.py --check
+python3 tools/build_job_sources_csv.py
+python3 tools/jobfinder.py sources --country BE --category company
+python3 tools/jobfinder.py crawl --countries BE --categories company --limit 5
+```
+
+`sync_listings.py` accepts a full registry or a minimal `id,listing_url` CSV
+(UTF-8, with or without BOM). It matches stable registry IDs, not row order or
+company names, and saves the URLs to **`data/job_finder/listings.csv`**, a tracked
+build input. Every normal rebuild merges that file, so the imported URLs also
+survive a fresh checkout. Import again whenever your CSV changes. Partial
+imports update only nonempty URLs; blank cells do not erase existing values.
+Duplicate IDs, unknown IDs and malformed URLs fail the import before writing.
+
+The imported URL takes precedence over a listing defined in Python. Other
+columns in the imported CSV do not change the Python registry metadata.
+Keyword search shortcuts are preserved but remain scoring rows, not crawl
+targets. Restricted-domain links are also preserved for manual use; the fetcher
+still refuses LinkedIn, Indeed, Glassdoor and Google Jobs. A filled URL is not
+a guarantee that a page exists, permits crawling or can be parsed.
+
+For a one-off build without updating the tracked input:
+
+```bash
+python3 tools/build_job_sources_csv.py --listings /path/to/new.csv
+```
+
+That override lasts only for this build; use `sync_listings.py` for persistent
+updates. Alternatively, use a complete CSV directly, without rebuilding:
+
+```bash
+python3 tools/jobfinder.py crawl --csv /path/to/new.csv --countries BE --limit 5
+```
+
 ## The shortest path
 
 ```bash
+# 0. generate the registry from the tracked sources and listing URLs
+python3 tools/build_job_sources_csv.py
+
 # 1. a working example, no network: uses the two committed snapshots
 python3 tools/jobfinder.py demo
 python3 tools/jobfinder.py report --run 1 --open
