@@ -93,11 +93,18 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
    | --- | --- | --- |
    | `jsonld` | the page embeds schema.org `JobPosting` | title, employer, town, dates, full description. The best case, and most ATS platforms do this. |
    | `eurobrussels` | anchors contain `/job_display/` | the card structure of that board, employer and town included |
-   | `links` | 3+ anchors look like postings | title and URL only; enough to see it exists |
-   | `single` | a careers page with one role open | `<title>` and body text |
+   | `links` | posting-shaped anchors on a board or careers page | candidate title and URL, then followed and verified on the detail page |
+   | `single` | a direct job URL or careers page with one verified role | `<h1>` / `<title>` and verified job body text |
 
-   Anything that fails to parse is reported in the "sources this run" table
-   rather than silently dropped.
+   For link-based listings (`links`, `eurobrussels`, or JSON-LD stubs without a
+   body), `crawl` opens up to `--max-details` (default 25) candidate URLs per
+   source and checks the destination page for `schema.org/JobPosting` or real
+   job-posting structure (role/responsibilities, profile/requirements,
+   contract/offer, and application instructions in EN/FR/NL/DE). Company
+   headers, generic `/careers` splash pages, closed vacancies and employee
+   testimonial bios are rejected before scoring, while real postings are scored
+   on their full extracted job text. Anything that fails to parse is reported
+   in the "sources this run" table rather than silently dropped.
 4. **Deduplicate.** Fingerprint is title + employer + country, folded for
    accents. Not the URL: the same job is routinely published at three URLs.
 5. **Score.** See [SCORING.md](SCORING.md). Additive out of 100, with the
@@ -155,8 +162,12 @@ scored first.
 | `explain` | print the arithmetic for one posting: `explain "carbon"` |
 | `sources` | list what a crawl would visit before committing to it |
 | `stats` | what is in the database and when each run happened |
+| `clear` | delete all recorded job postings, scores and run history |
 
-Global: `--db path` (default `data/job_finder/opportunities.db`).
+Global: `--db path` (default `data/job_finder/opportunities.db`). When served
+via `python3 tools/serve_report.py --port 8899`, the HTML toolbar also provides
+a **Delete recorded postings** button (plus per-card **Delete**) to clear the
+database from the browser.
 
 ---
 
@@ -244,7 +255,8 @@ tools/job_finder/
   config.py                     every weight and threshold, documented
   score.py                      the arithmetic
   seniority.py                  what level a posting asks for, and why
-  adapters.py                   page → postings
+  adapters.py                   page → candidate postings
+  content.py                    detail-page verification and job text reader
   html.py                       tiny HTML and JSON-LD reader (stdlib only)
   dates.py                      "posted 6 days ago" → a date
   fetch.py                      polite HTTP + disk cache
@@ -293,9 +305,9 @@ a wrong call is visible instead of mysterious.
 
 ## Known limits
 
-* **Careers pages without JSON-LD give titles only.** The `links` adapter can
-  see that "Carbon Analyst — Brussels" exists but not what it says, so those
-  postings score on title alone. They rank lower than they deserve.
+* **JavaScript-only career portals cannot be rendered.** Standard-library HTTP
+  sees the raw HTML response; boards that render vacancies exclusively in
+  client-side JavaScript produce no links unless saved by hand (`import`).
 * **Robots and terms are respected, which costs coverage.** LinkedIn and Indeed
   are excluded by design. That is most of the market.
 * **Dutch-language postings are scored low on purpose.** They are not winnable

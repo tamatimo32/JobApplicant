@@ -42,40 +42,45 @@ def render(db_path: Path, out_path: Path, *, run_id: int | None = None,
            include_excluded: bool = False, top_n: int = C.TOP_N_FOR_HIGHLIGHTS,
            limit: int = 400, hide_dead: bool = False) -> Path:
     store = Store(db_path)
-    rows = store.ranked(limit=limit, include_excluded=include_excluded,
-                        new_since_run=run_id)
-    if hide_dead:
-        # a dead link is a closed vacancy; keep it in the database, out of view
-        rows = [r for r in rows if (r.get("link_status") or "") != "gone"]
-    excluded_rows = store.ranked(limit=200, include_excluded=True,
-                                 new_since_run=run_id)
-    excluded_rows = [r for r in excluded_rows if r["excluded"]]
-    stats = store.stats()
+    try:
+        rows = store.ranked(limit=limit, include_excluded=include_excluded,
+                            new_since_run=run_id)
+        if hide_dead:
+            # a dead link is a closed vacancy; keep it in the database, out of view
+            rows = [r for r in rows if (r.get("link_status") or "") != "gone"]
+        excluded_rows = store.ranked(limit=200, include_excluded=True,
+                                     new_since_run=run_id)
+        excluded_rows = [r for r in excluded_rows if r["excluded"]]
+        stats = store.stats()
 
-    highlights = [r for r in rows if not r["excluded"]][:top_n]
-    bands = _band_counts(rows + excluded_rows)
+        highlights = [r for r in rows if not r["excluded"]][:top_n]
+        bands = _band_counts(rows + excluded_rows)
 
-    # If every visible posting is a fixture or a committed snapshot, this page
-    # is a demonstration and its links are not real vacancies. Say so, loudly,
-    # at the top and on every card. This exists because a demo once shipped a
-    # fabricated URL that a reader reasonably clicked.
-    demo = bool(rows) and all(
-        (r.get("discovered_via") or "crawl") in {"fixture", "snapshot"}
-        for r in rows)
-    fictional = sum(1 for r in rows
-                    if (r.get("discovered_via") or "") in {"fixture", "snapshot"})
+        # If every visible posting is a fixture or a committed snapshot, this page
+        # is a demonstration and its links are not real vacancies. Say so, loudly,
+        # at the top and on every card. This exists because a demo once shipped a
+        # fabricated URL that a reader reasonably clicked.
+        demo = bool(rows) and all(
+            (r.get("discovered_via") or "crawl") in {"fixture", "snapshot"}
+            for r in rows)
+        fictional = sum(1 for r in rows
+                        if (r.get("discovered_via") or "") in {"fixture", "snapshot"})
 
-    health: list[dict] = []
-    if run_id:
-        health = store.source_health(run_id)
+        health: list[dict] = []
+        if run_id:
+            health = store.source_health(run_id)
+    finally:
+        store.close()
+
+    cards_html = [_card(r) for r in rows] if rows else [_empty_state()]
 
     body = [
         _demo_banner(demo, fictional, len(rows)),
         _header(title, rows, stats, bands, run_id),
         _highlight_strip(highlights),
-        _filters(rows),
-        '<main id="list">',
-        *[_card(r) for r in rows],
+        _filters(rows, stats),
+        '<main id="list" class="wrap">',
+        *cards_html,
         "</main>",
         _sources_section(health),
         _method_section(),
@@ -178,11 +183,23 @@ def _highlight_strip(highlights) -> str:
 </section>"""
 
 
-def _filters(rows) -> str:
+def _empty_state() -> str:
+    return """
+<div class="empty-state">
+  <h3>No recorded job postings</h3>
+  <p>There are currently no active postings in the database. Run
+  <code>python3 tools/jobfinder.py crawl --countries BE,LU</code> to fetch and
+  verify fresh job postings.</p>
+</div>"""
+
+
+def _filters(rows, stats) -> str:
     countries = sorted({r["country"] for r in rows if r["country"]})
     bands = [b for b, _, _ in C.BANDS]
     opts = "".join(f'<option value="{esc(c)}">{esc(c)}</option>' for c in countries)
     bopts = "".join(f'<option value="{b}">Band {b}</option>' for b in bands)
+    total_recorded = int(stats.get("postings") or 0)
+    disabled = " disabled" if total_recorded == 0 else ""
     return f"""
 <section class="wrap controls">
   <input id="q" type="search" placeholder="Filter by title, employer or keyword…"
@@ -192,7 +209,25 @@ def _filters(rows) -> str:
   <label class="toggle"><input type="checkbox" id="newonly"> New this run</label>
   <label class="toggle"><input type="checkbox" id="excl"> Show excluded</label>
   <span id="count" class="count"></span>
+  <button type="button" id="clear-all" class="btn-danger"
+          data-total="{total_recorded}"{disabled}>Delete recorded postings ({total_recorded})</button>
 </section>"""
+
+
+def _description_html(r: dict) -> tuple[str, str]:
+    """Return (short inline excerpt HTML, expandable full content HTML)."""
+    import re
+    raw = (r.get("description") or "").strip()
+    if not raw:
+        return "", ""
+    compact = re.sub(r"\s+", " ", raw).strip()
+    if len(compact) <= 240:
+        return f'<p class="excerpt">{esc(compact)}</p>', ""
+    cut = compact[:240].rsplit(" ", 1)[0] + "…"
+    excerpt = f'<p class="excerpt">{esc(cut)}</p>'
+    full = (f'<details class="desc-details"><summary>Job content</summary>'
+            f'<pre class="audit job-content">{esc(raw[:4000])}</pre></details>')
+    return excerpt, full
 
 
 def _card(r: dict) -> str:
@@ -237,22 +272,36 @@ def _card(r: dict) -> str:
     badge += link_badge
 
     bars = _bars(r, matched)
+    excerpt_html, full_desc_html = _description_html(r)
+    fp = esc(r.get("fingerprint") or "")
+    del_btn = (f'<button type="button" class="btn-del-one" data-fp="{fp}" '
+               f'title="Delete this posting">Delete</button>' if fp else "")
+    searchable = " ".join([
+        r.get("title", ""),
+        r.get("employer") or "",
+        kw,
+        (r.get("description") or "")[:600],
+    ]).lower()
 
     return f"""
-<article class="card band-{band}" data-country="{esc(r.get('country'))}"
+<article class="card band-{band}" data-fp="{fp}" data-country="{esc(r.get('country'))}"
          data-band="{esc(r.get('band'))}" data-new="{1 if r.get('is_new') else 0}"
          data-excluded="{1 if r.get('excluded') else 0}"
-         data-text="{esc((r.get('title','') + ' ' + (r.get('employer') or '') + ' ' + kw).lower())}">
+         data-text="{esc(searchable)}">
   <div class="score"><b>{r.get('total', 0)}</b><span>/100</span></div>
   <div class="body">
     <h3>{_title_html(r)}</h3>
     <p class="meta">{' · '.join(meta)}</p>
     <p class="kw">{esc(kw)}</p>
-    <p class="verdict">{esc(BAND_TEXT.get(r.get('band'), ''))}{badge}</p>
-    <details><summary>Why this score</summary>
-      <div class="bars">{bars}</div>
-      <pre class="audit">{esc(chr(10).join(reasons))}</pre>
-    </details>
+    {excerpt_html}
+    <p class="verdict">{esc(BAND_TEXT.get(r.get('band'), ''))}{badge}{del_btn}</p>
+    <div class="expanders">
+      {full_desc_html}
+      <details><summary>Why this score</summary>
+        <div class="bars">{bars}</div>
+        <pre class="audit">{esc(chr(10).join(reasons))}</pre>
+      </details>
+    </div>
   </div>
 </article>"""
 
@@ -472,14 +521,30 @@ small{font-weight:400;color:var(--ink-soft)}
 .card h3 a:hover{text-decoration:underline}
 .meta{margin:4px 0 6px;font-size:13px;color:var(--ink-soft)}
 .kw{margin:0;font-size:12px;color:var(--a);font-weight:600}
+.excerpt{margin:7px 0 0;font-size:13.5px;line-height:1.48;color:#2c323d}
 .verdict{margin:8px 0 0;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;
   align-items:center}
 .badge{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg);
   border:1px solid var(--line);color:var(--ink-soft)}
 .badge.new{background:#0f9d6b1a;border-color:#0f9d6b55;color:#0b7a53;font-weight:600}
 .badge.off{background:#c2453f14;border-color:#c2453f44;color:#a4342f}
+.btn-danger{font:inherit;font-size:13px;font-weight:600;padding:8px 13px;
+  border-radius:9px;border:1px solid #c2453f66;background:#fff5f4;
+  color:#a4342f;cursor:pointer;transition:background .12s ease,border-color .12s ease}
+.btn-danger:hover:not(:disabled){background:#c2453f;border-color:#c2453f;color:#fff}
+.btn-danger:disabled{opacity:.45;cursor:not-allowed}
+.btn-del-one{margin-left:auto;font:inherit;font-size:11px;padding:2px 8px;
+  border-radius:6px;border:1px solid var(--line);background:#fff;
+  color:var(--ink-soft);cursor:pointer}
+.btn-del-one:hover{border-color:#c2453f88;color:#a4342f;background:#fff5f4}
+.empty-state{background:var(--card);border:1px dashed var(--line);
+  border-radius:12px;padding:28px 24px;margin:18px 0;color:var(--ink-soft)}
+.empty-state h3{color:var(--ink);margin-bottom:6px;font-size:17px}
+.empty-state p{margin:0;font-size:14px}
+.expanders{display:flex;flex-direction:column;gap:4px}
+.job-content{max-height:320px;overflow-y:auto;color:#2c323d}
 
-details{margin-top:10px}
+details{margin-top:8px}
 summary{cursor:pointer;font-size:13px;color:var(--ink-soft)}
 .bars{display:grid;gap:5px;margin:12px 0 8px}
 .bar{display:grid;grid-template-columns:96px 1fr 40px;gap:10px;
@@ -523,7 +588,7 @@ code{background:#00000008;padding:1px 5px;border-radius:4px;font-size:.92em}
   .bar{grid-template-columns:80px 1fr 34px}
 }
 @media print{
-  .controls,.highlight-strip{display:none}
+  .controls,.highlight-strip,.btn-del-one{display:none}
   .card{break-inside:avoid;box-shadow:none}
 }
 """
@@ -535,8 +600,9 @@ JS = """
         b=document.getElementById('band'),
         n=document.getElementById('newonly'),
         e=document.getElementById('excl'),
-        cards=[...document.querySelectorAll('.card')],
+        clearBtn=document.getElementById('clear-all'),
         count=document.getElementById('count');
+  let cards=[...document.querySelectorAll('.card')];
 
   function apply(){
     const term=q.value.trim().toLowerCase();
@@ -557,6 +623,66 @@ JS = """
     el.addEventListener(el.tagName==='INPUT'&&el.type==='checkbox'?'change':'input',apply);
     el.addEventListener('change',apply);
   });
+
+  function serverHint(){
+    alert('Start the report server to delete recorded postings from the database:\\n\\npython3 tools/serve_report.py --port 8899\\n\\n(or run: python3 tools/jobfinder.py clear)');
+  }
+
+  if(clearBtn){
+    clearBtn.addEventListener('click',async function(){
+      if(window.location.protocol==='file:'){ serverHint(); return; }
+      const total=clearBtn.dataset.total||'all';
+      if(!window.confirm('Delete all '+total+' recorded job postings from the database? This cannot be undone.')) return;
+      clearBtn.disabled=true;
+      const prev=clearBtn.textContent;
+      clearBtn.textContent='Deleting…';
+      try{
+        const res=await fetch('/api/postings/clear',{
+          method:'POST',
+          headers:{'Accept':'application/json'}
+        });
+        if(!res.ok) throw new Error('HTTP '+res.status);
+        window.location.reload();
+      }catch(err){
+        clearBtn.disabled=false;
+        clearBtn.textContent=prev;
+        serverHint();
+      }
+    });
+  }
+
+  document.addEventListener('click',async function(ev){
+    const btn=ev.target.closest('.btn-del-one');
+    if(!btn) return;
+    if(window.location.protocol==='file:'){ serverHint(); return; }
+    const fp=btn.dataset.fp;
+    if(!fp) return;
+    btn.disabled=true;
+    try{
+      const res=await fetch('/api/postings/delete',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body:JSON.stringify({fingerprint:fp})
+      });
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const card=btn.closest('.card');
+      if(card){
+        card.remove();
+        cards=cards.filter(x=>x!==card);
+      }
+      if(clearBtn){
+        const next=Math.max(0,(parseInt(clearBtn.dataset.total||'1',10)||1)-1);
+        clearBtn.dataset.total=String(next);
+        clearBtn.textContent='Delete recorded postings ('+next+')';
+        if(next===0) clearBtn.disabled=true;
+      }
+      apply();
+    }catch(err){
+      btn.disabled=false;
+      serverHint();
+    }
+  });
+
   apply();
 })();
 """
