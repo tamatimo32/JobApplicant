@@ -12,7 +12,13 @@ from . import config as C
 from . import registry as reg
 from . import html as H
 from .adapters import (Context, _country_code, extract_postings, find_careers_url)
-from .content import evaluate_job_page, is_header_or_hub_title
+from .ats import (
+    crawl_eightfold_pcsx,
+    crawl_rmk_xml_feed,
+    detect_eightfold_pcsx,
+    is_successfactors_rmk,
+)
+from .content import evaluate_job_page, is_error_page_url, is_header_or_hub_title
 from .fetch import Fetcher
 from .model import Keyword, Posting, Source, fold
 from .score import KeywordIndex, score
@@ -153,6 +159,66 @@ def _verify_and_enrich_postings(
     return verified, rejected
 
 
+def _extract_and_verify_page(
+    body_text: str,
+    ctx: Context,
+    *,
+    snapshot_mode: bool,
+    fetcher: Fetcher,
+    index: KeywordIndex,
+    report: RunReport,
+    max_details: int,
+) -> tuple[list[Posting], str, int]:
+    """Extract and verify postings from one fetched page (HTML or ATS shell)."""
+    if not snapshot_mode and is_error_page_url(ctx.base_url):
+        return [], "error-page", 0
+
+    postings, adapter = extract_postings(body_text, ctx)
+    rejected_details = 0
+    if postings and not snapshot_mode:
+        postings, rejected_details = _verify_and_enrich_postings(
+            postings, adapter, ctx.base_url, ctx.source, fetcher, index,
+            ctx.today, report, max_details=max_details,
+        )
+
+    if not postings and not snapshot_mode:
+        pcsx = detect_eightfold_pcsx(ctx.base_url, body_text)
+        if pcsx is not None:
+            ef_postings, ef_rej, ef_reqs = crawl_eightfold_pcsx(
+                pcsx,
+                source=ctx.source,
+                language_hint=ctx.language,
+                today=ctx.today,
+                fetcher=fetcher,
+                priority_fn=lambda p: _candidate_priority(p, index),
+                max_details=max_details,
+            )
+            report.fetched += ef_reqs
+            rejected_details += ef_rej
+            if ef_postings:
+                return ef_postings, "eightfold", rejected_details
+            adapter = "eightfold"
+
+    if not postings and not snapshot_mode and is_successfactors_rmk(ctx.base_url, body_text):
+        rmk_candidates, rmk_reqs = crawl_rmk_xml_feed(
+            ctx.base_url,
+            source=ctx.source,
+            language_hint=ctx.language,
+            today=ctx.today,
+            fetcher=fetcher,
+        )
+        report.fetched += rmk_reqs
+        if rmk_candidates:
+            rmk_verified, rmk_rej = _verify_and_enrich_postings(
+                rmk_candidates, "sitemal-xml", ctx.base_url, ctx.source,
+                fetcher, index, ctx.today, report, max_details=max_details,
+            )
+            rejected_details += rmk_rej
+            return rmk_verified, "sitemal-xml", rejected_details
+
+    return postings, adapter, rejected_details
+
+
 def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
           cache_dir: Path, *, offline: bool = False, limit: int | None = None,
           label: str = "", verbose: bool = True,
@@ -212,20 +278,17 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
         initial_resp = resp
         ctx = Context(source=source, base_url=resp.url or url, today=today,
                       language=lang)
-        postings, adapter = extract_postings(resp.text, ctx)
-
-        rejected_details = 0
-        if postings and snapshot is None:
-            postings, rejected_details = _verify_and_enrich_postings(
-                postings, adapter, ctx.base_url, source, fetcher, index,
-                today, report, max_details=max_details,
-            )
+        postings, adapter, rejected_details = _extract_and_verify_page(
+            resp.text, ctx, snapshot_mode=(snapshot is not None),
+            fetcher=fetcher, index=index, report=report,
+            max_details=max_details,
+        )
 
         # A registry row with no listing_url (or a splash /careers page whose
         # links turned out not to be postings) points at a hub rather than
         # vacancies. Follow the careers/openings link and verify those too.
         followed = ""
-        if not postings and not snapshot:
+        if not postings and not snapshot and not is_error_page_url(ctx.base_url):
             page = H.parse(initial_resp.text) if initial_resp.ok else None
             careers = find_careers_url(page, ctx.base_url) if page else ""
             if careers and careers != url:
@@ -237,14 +300,13 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
                     report.fetched += 1
                     ctx2 = Context(source=source, base_url=resp2.url or careers,
                                    today=today, language=lang)
-                    postings, adapter = extract_postings(resp2.text, ctx2)
+                    postings, adapter, rej2 = _extract_and_verify_page(
+                        resp2.text, ctx2, snapshot_mode=False,
+                        fetcher=fetcher, index=index, report=report,
+                        max_details=max_details,
+                    )
                     resp = resp2
-                    if postings:
-                        postings, rej2 = _verify_and_enrich_postings(
-                            postings, adapter, ctx2.base_url, source, fetcher,
-                            index, today, report, max_details=max_details,
-                        )
-                        rejected_details += rej2
+                    rejected_details += rej2
 
         # remember whether these came from a committed snapshot or the live
         # site, so the report can never present a snapshot as a real vacancy
@@ -296,6 +358,7 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
                     "no-adapter": "no vacancy list or posting found on the page",
                     "empty": "page had no readable text (JavaScript-only?)",
                     "error": "could not parse the HTML",
+                    "error-page": "target URL redirected to an error page",
                 }.get(adapter, f"no verified job postings ({adapter})")
                 print(f"        ! {reason}{'  [cached]' if resp.from_cache else ''}")
 

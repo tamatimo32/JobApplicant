@@ -158,7 +158,7 @@ fed("GreenWin", "https://www.greenwin.be", "energy",
     listing="https://www.greenwin.be/fr/news/4")
 fed("Tweed / Smart Grids cluster", "https://www.tweed.be", "energy",
     "Walloon sustainable-energy cluster.")
-fed("Blue Cluster", "https://www.blueluster.be", "water",
+fed("Blue Cluster", "https://www.bluecluster.eu", "water",
     "Flemish marine and coastal cluster, including offshore energy.")
 fed("Catalisti", "https://www.catalisti.be", "chemicals",
     "Flemish chemical and plastics innovation cluster.")

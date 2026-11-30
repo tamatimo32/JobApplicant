@@ -27,6 +27,7 @@ from .content import (
     detect_language,
     evaluate_job_page,
     has_role_word,
+    is_error_page_url,
     is_header_or_hub_title,
     is_non_posting_url,
 )
@@ -49,14 +50,17 @@ class Context:
 
 # URLs that point to a specific job detail page rather than a bare /careers hub.
 _URL_JOB_DETAIL = re.compile(
-    r"(/job_display/|/job-detail|/viewjob|/requisition|"
+    r"(/job_display/|/job-detail|/jobdetails|/viewjob|/requisition|"
     r"/job/[^/?#]+|/poste/[^/?#]+|/annonce/[^/?#]+|"
     r"/jobs/[^/?#]+|/vacanc(?:y|ies)/[^/?#]+|/vacatures?/[^/?#]+|"
     r"/positions?/[^/?#]+|/openings?/[^/?#]+|"
-    r"/offres?-d?-?emploi/[^/?#]+|/emplois?/[^/?#]+|"
+    r"/offres?-d['’-]?emplois?/[^/?#]+|/emplois?/[^/?#]+|"
     r"/stellenangebote?/[^/?#]+|"
-    r"/careers?/(?:jobs?/|[^/?#]*\d{3,})|"
-    r"[?&](?:gh_jid|job[_-]?id|jid|requisition[_-]?id|vacancy[_-]?id)=\w+)",
+    r"/careers?/(?:jobs?/|vacanc(?:y|ies)/|[^/?#]*\d{3,})|"
+    r"/(?:vacatures?|vacanc(?:y|ies)|jobs?|offres?-d['’-]?emplois?|stellenangebote?)-"
+    r"(?!alerts?\b|search\b|fairs?\b)[a-z0-9][^/?#]{4,}|"
+    r"(?:jobdetails|job-detail|vacanc|position)[^?#]*\?(?:[^#]*&)?id=[A-Za-z0-9_-]{3,}|"
+    r"[?&](?:gh_jid|job[_-]?id|jid|position[_-]?id|requisition[_-]?id|vacancy[_-]?id)=\w+)",
     re.IGNORECASE,
 )
 
@@ -81,7 +85,16 @@ _ATS_HOSTS = (
     "workable.com", "bamboohr.com", "ashbyhq.com", "avature.net",
     "jobvite.com", "icims.com", "successfactors.eu", "successfactors.com",
     "taleo.net", "cvwarehouse.com", "jobtoolz.com", "connexys.nl", "otalent.be",
+    "hibob.com", "eightfold.ai", "oraclecloud.com", "csod.com",
+    "pageuppeople.com", "homerun.co", "join.com", "sweco.careers",
 )
+
+_MULTI_PART_TLDS = {
+    "co.nz", "org.nz", "govt.nz", "ac.nz",
+    "com.au", "org.au", "gov.au", "edu.au", "net.au",
+    "co.uk", "org.uk", "gov.uk", "ac.uk",
+    "fgov.be", "ac.be", "gov.ae", "ac.ae", "co.ae",
+}
 
 _NOISE = re.compile(
     r"\b(login|log in|sign in|register|subscribe|newsletter|privacy|cookies?|"
@@ -90,16 +103,96 @@ _NOISE = re.compile(
     r"connexion|s'inscrire|mentions legales|nous contacter|accueil|"
     r"spontaneous application|candidature spontanee|open sollicitatie)\b")
 
+_GENERIC_JOB_CTA = re.compile(
+    r"^(?:read(?:\s+full)?(?:\s+job)?(?:\s+description)?|read\s+more|learn\s+more|"
+    r"more\s+info(?:rmation)?|view(?:\s+the)?\s+(?:job|vacancy|role|position)|"
+    r"see\s+(?:job|vacancy|details)|apply(?:\s+now)?|"
+    r"decouvrez\s+et\s+postulez|voir\s+l\s*(?:offre|annonce)|lire\s+la\s+suite|"
+    r"en\s+savoir\s+plus|postuler|"
+    r"bekijk(?:\s+de)?(?:\s+volledige)?\s+vacature|lees\s+meer|meer\s+info|"
+    r"soll?iciteer(?:\s+nu)?|mehr\s+erfahren|zur\s+stelle)$"
+)
 
-def _same_site(url: str, base: str) -> bool:
-    a = up.urlsplit(url).netloc.lower().removeprefix("www.")
-    b = up.urlsplit(base).netloc.lower().removeprefix("www.")
-    return bool(a) and (a == b or a.endswith("." + b) or b.endswith("." + a))
+_SLUG_PREFIX_STRIP = re.compile(
+    r"^(?:vacatures?|vacanc(?:y|ies)|jobs?|offres?-d-?emplois?|stellenangebote?)-",
+    re.IGNORECASE,
+)
+
+
+def _registrable_domain(host: str) -> str:
+    host = host.lower().strip(".").removeprefix("www.")
+    parts = [p for p in host.split(".") if p]
+    if len(parts) <= 2:
+        return host
+    tail2 = ".".join(parts[-2:])
+    if tail2 in _MULTI_PART_TLDS and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return tail2
 
 
 def _is_ats_host(url: str) -> bool:
     host = up.urlsplit(url).netloc.lower()
     return any(host == h or host.endswith("." + h) for h in _ATS_HOSTS)
+
+
+def _same_site(url: str, base: str) -> bool:
+    a = up.urlsplit(url).netloc.lower().removeprefix("www.")
+    b = up.urlsplit(base).netloc.lower().removeprefix("www.")
+    if not a or not b:
+        return False
+    if a == b or a.endswith("." + b) or b.endswith("." + a):
+        return True
+    # Do not equate two different employer tenants on a shared ATS domain.
+    if _is_ats_host(url) or _is_ats_host(base):
+        return False
+    return _registrable_domain(a) == _registrable_domain(b)
+
+
+def _title_from_job_url(url: str) -> str:
+    """Derive a provisional human title from `?title=...` or a job-detail URL slug."""
+    sp = up.urlsplit(url)
+    qs = up.parse_qs(sp.query)
+    for key in ("title", "jobTitle", "job_title"):
+        vals = qs.get(key)
+        if vals and vals[0].strip():
+            return re.sub(r"\s+", " ", up.unquote_plus(vals[0])).strip()
+
+    segments = [seg for seg in sp.path.split("/") if seg]
+    for seg in reversed(segments):
+        # Skip pure numeric IDs at the end of paths (/job/Slug-Name/1377595057/)
+        if re.fullmatch(r"[0-9a-f-]{4,}", seg, re.I) and not re.search(r"[g-z]", seg, re.I):
+            continue
+        seg = up.unquote(seg)
+        seg = re.sub(r"\.[a-z0-9]{2,5}$", "", seg, flags=re.I)
+        seg = _SLUG_PREFIX_STRIP.sub("", seg)
+        # Strip trailing requisition numbers like "-12345" or "_R0037"
+        seg = re.sub(r"[-_]+(?:r?\d{3,}|[a-f0-9]{8,})$", "", seg, flags=re.I)
+        words = [w for w in re.split(r"[-_+]+", seg) if w]
+        if len(words) >= 2:
+            return " ".join(w if w.isupper() else w.capitalize() for w in words)
+    return ""
+
+
+def _candidate_title_for_anchor(anchor: H.Anchor, href: str, employer: str = "") -> str:
+    """Resolve the cleanest candidate job title from an anchor (card, CTA, or plain)."""
+    if anchor.heading:
+        h_title = _clean_title(anchor.heading, employer)
+        if (6 <= len(h_title) <= 160
+                and not is_header_or_hub_title(h_title, employer)
+                and not _GENERIC_JOB_CTA.match(fold(h_title))):
+            return h_title
+
+    raw_text = (anchor.text or "").strip()
+    title = _clean_title(raw_text, employer)
+    folded = fold(title)
+    if _GENERIC_JOB_CTA.match(folded) and _URL_JOB_DETAIL.search(href):
+        slug_title = _clean_title(_title_from_job_url(href), employer)
+        if slug_title and not re.search(
+            r"\b(spontaneous|spontanee|spontane|open\s+sollicitatie|open\s+application)\b",
+            fold(slug_title),
+        ):
+            return slug_title
+    return title
 
 
 def _looks_like_posting(anchor: H.Anchor, base: str, employer: str = "") -> bool:
@@ -112,8 +205,7 @@ def _looks_like_posting(anchor: H.Anchor, base: str, employer: str = "") -> bool
     if not _same_site(href, base) and not _is_ats_host(href) and not detail_url:
         return False
 
-    raw_text = (anchor.text or "").strip()
-    title = _clean_title(raw_text, employer)
+    title = _candidate_title_for_anchor(anchor, href, employer)
     if len(title) < 6 or len(title) > 160:
         return False
     if is_header_or_hub_title(title, employer):
@@ -166,11 +258,23 @@ _CAREERS_HREF = re.compile(
     re.IGNORECASE)
 
 # Pages that contain the words "careers" or "jobs" but are not a listing:
-# press releases, job-alert signups, employee testimonials.
+# press releases, job-alert signups, employee testimonials, or error pages.
 _CAREERS_NOISE = re.compile(
     r"\b(blog|news|press|article|stor(y|ies)|testimonial|alumni|"
     r"job alert|jobalert|alertes? emploi|newsletter|login|sign in|register|"
+    r"employee login|intranet|error|errorpage|errortype|exception|notfound|404|"
     r"privacy|cookie|terms|sitemap|faq)\b")
+
+
+def _strip_locale_query(url: str) -> str:
+    sp = up.urlsplit(url)
+    kept = [
+        (k, v) for k, v in up.parse_qsl(sp.query, keep_blank_values=True)
+        if k.lower() not in {"locale", "lang", "language", "hl"}
+    ]
+    path = sp.path.rstrip("/") or "/"
+    return up.urlunsplit((sp.scheme.lower(), sp.netloc.lower().removeprefix("www."),
+                          path, up.urlencode(kept), ""))
 
 
 def find_careers_url(page: H.Page, base_url: str) -> str:
@@ -182,6 +286,7 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
     """
     best, best_score = "", 0
     norm_base = _norm_url(base_url) if base_url else ""
+    base_no_locale = _strip_locale_query(base_url) if base_url else ""
     for a in page.anchors:
         href = (a.href or "").strip()
         text = (a.text or "").strip()
@@ -190,25 +295,31 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
         url = up.urljoin(base_url, href)
         if not url.startswith("http"):
             continue
+        if is_error_page_url(url):
+            continue
         if norm_base and _norm_url(url) == norm_base:
+            continue
+        # Ignore pure language-switcher links pointing to the exact same page.
+        if base_no_locale and _strip_locale_query(url) == base_no_locale:
             continue
         ats = _is_ats_host(url)
         if not _same_site(url, base_url) and not ats:
             continue
-        folded = fold(f"{href} {text}")
+        url_path = up.urlsplit(url).path or "/"
+        folded = fold(f"{url_path} {text}")
         if _CAREERS_NOISE.search(folded):
             continue
 
         score = 0
         if ats:
             score += 3
-        if _CAREERS_HREF.search(href):
+        if _CAREERS_HREF.search(url_path):
             score += 3
         if _CAREERS_TEXT.search(fold(text)):
             score += 2
         if _OPENINGS_TEXT.search(fold(text)):
             score += 2
-        if _CAREERS_TEXT.search(fold(up.urlsplit(url).path.replace("/", " "))):
+        if _CAREERS_TEXT.search(fold(url_path.replace("/", " "))):
             score += 1
         if score >= 2 and score > best_score:
             best, best_score = url, score
@@ -422,7 +533,8 @@ class LinkListAdapter:
             if not _looks_like_posting(a, self.base, self.employer):
                 continue
             href = up.urljoin(self.base, a.href)
-            if _URL_JOB_DETAIL.search(href) and has_role_word(a.text or ""):
+            cand_title = _candidate_title_for_anchor(a, href, self.employer)
+            if _URL_JOB_DETAIL.search(href) and has_role_word(cand_title):
                 total += 1
         return total
 
@@ -434,7 +546,7 @@ class LinkListAdapter:
             if not _looks_like_posting(a, ctx.base_url, ctx.source.name):
                 continue
             url = up.urljoin(ctx.base_url, a.href)
-            title = _clean_title(a.text, ctx.source.name)
+            title = _candidate_title_for_anchor(a, url, ctx.source.name)
             key = fold(title)
             if not title or url in seen or key in seen:
                 continue

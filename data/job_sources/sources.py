@@ -143,7 +143,8 @@ A("job_board", "CH", "ostjob.ch", "https://www.ostjob.ch", "", "de",
   "Eastern Switzerland regional board", fit="low", priority=3)
 A("job_board", "CH", "Jobtic", "https://www.jobtic.ch", "", "fr",
   "Romandie board", fit="medium", priority=3)
-A("public_sector", "CH", "Stellenportal Bund", "https://www.stelle.admin.ch", "",
+A("public_sector", "CH", "Stellenportal Bund", "https://jobs.admin.ch",
+  "https://jobs.admin.ch/?lang=de",
   "de/fr/it", "Federal administration vacancies", fit="medium", priority=2)
 A("public_sector", "CH", "Kanton Zurich jobs", "https://www.zh.ch/de/ueber-uns/jobs.html",
   "", "de", "Cantonal administration and universities", fit="medium", priority=3)

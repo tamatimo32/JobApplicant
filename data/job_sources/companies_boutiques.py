@@ -39,14 +39,16 @@ b("BE", "Sustenuto (formerly BetterBusiness)", "https://sustenuto.com",
        "EcoVadis, LCA and EPD. One row for all three countries because it is one "
        "career site. Its Swiss practice also covers the CH seeker.", verified="yes")
 b("BE", "RDC Environment", "https://www.rdcenvironment.be",
+  listing="http://rdcenvironment.be/rdc-environment-recrute/",
   note="Brussels environmental economics and LCA consultancy, 30+ years, 11-50 staff. "
-       "Life-cycle assessment is a direct match to the masters.", verified="no")
+       "Life-cycle assessment is a direct match to the masters.", verified="yes")
 b("BE", "Encon", "https://www.encon.be",
   note="Bilzen-based sustainability agency, 51-200 staff; one of the larger "
        "independent Belgian players.", verified="yes")
-b("BE", "Intraco Consulting", "https://www.intraco.be",
+b("BE", "Intraco Consulting", "https://intraco-consulting.com",
+  listing="https://intraco-consulting.com/fr/jobs/",
   note="Blegny; strategy, environment and safety consulting, 11-50 staff.",
-  verified="no")
+  verified="yes")
 b("BE", "Consultes", "https://www.consultes.be",
   note="Zwevegem; environment, prevention, energy and sustainability for SMEs.",
   verified="yes")
@@ -65,13 +67,16 @@ b("BE", "Smart2Circle", "https://www.smart2circle.be",
 b("BE", "SLO (Samen Leven Ondernemen)", "https://www.slo.be",
   note="Brussels sustainability consultancy.", verified="no")
 b("BE", "BLEEN", "https://www.bleen.be",
-  note="Brussels sustainability consultancy.", verified="no")
+  listing="https://www.bleen.be/jobs",
+  note="Brussels sustainability consultancy.", verified="yes")
 b("BE", "21 Solutions", "https://www.21solutions.eu",
+  listing="https://21solutions.eu/actualites/",
   note="Brussels; sustainability and public affairs, works in BE and FR.",
   verified="yes")
-b("BE", "DR(EA)2M", "https://www.dream.be",
+b("BE", "DR(EA)2M", "https://drea2m.be",
+  listing="https://drea2m.be/",
   note="Pont-a-Celles; territorial development, environment and landscape studies.",
-  verified="no")
+  verified="yes")
 b("BE", "Studio D", "https://www.studiod.be",
   note="Leuven; sustainability strategy and policy for small organisations.",
   verified="yes")
@@ -89,13 +94,15 @@ b("BE", "Associates Engineers", "https://www.associates.be",
   note="Zaventem; technical and environmental engineering, 51-200 staff.",
   verified="no")
 b("BE", "ORA Group", "https://www.oragroup.be",
-  note="Wevelgem; environmental and safety consultancy.", verified="no")
+  listing="https://www.oragroup.be/vacatures/",
+  note="Wevelgem; environmental and safety consultancy.", verified="yes")
 b("BE", "Schuttelaar & Partners", "https://www.schuttelaar-partners.com",
   note="Brussels office of the Dutch food and sustainability public-affairs "
        "consultancy, 51-200 staff.", verified="yes")
 b("BE", "Sustain & Enable", "https://www.sustainenable.be",
   note="Small sustainability consultancy.", verified="no")
 b("BE", "E-Luse", "https://www.e-luse.be",
+  listing="https://e-luse.be/jobs/",
   note="Harelbeke; small sustainability advisory.", verified="yes")
 b("BE", "Ariane Environment", "https://www.ariane-env.be",
   note="Environmental studies and permitting.", verified="no")
@@ -119,18 +126,22 @@ b("BE", "Peritas", "https://www.peritas.be",
   note="Antwerp; engineering and sustainability studies.", verified="yes")
 b("BE", "Raco by Studibo", "https://www.raco.be",
   note="Heusden-Zolder; building services and energy studies.", verified="yes")
-b("BE", "Mobius", "https://www.mobius.be",
+b("BE", "Mobius", "https://www.mobius.eu",
+  listing="https://www.mobius.eu/en/jobs",
   note="Brussels; circular economy and CSRD for businesses and public bodies.",
-  verified="no")
+  verified="yes")
 b("BE", "Climact", "https://www.climact.com",
+  listing="https://climact.com/en/",
   note="Climate strategy and carbon consulting, Brussels and Paris.",
-  verified="no")
+  verified="yes")
 b("BE", "CO2logic", "https://www.co2logic.com",
-  note="Carbon accounting and the CO2 Neutral label; a very direct match.",
-  verified="no")
+  listing="https://careers.southpole.com/jobs",
+  note="Carbon accounting and the CO2 Neutral label; now part of South Pole.",
+  verified="yes")
 b("BE", "Greenfish", "https://www.greenfish.be",
-  note="Sustainability and environmental recruitment and consulting.",
-  verified="no")
+  listing="https://www.accenture.com/be-en/careers/jobsearch",
+  note="Sustainability and environmental engineering consultancy; acquired by Accenture Belgium.",
+  verified="yes")
 b("BE", "Sustacon", "https://www.sustacon.be",
   note="Berchem; ESG policy, CSRD reporting and risk management for SMEs.",
   verified="yes")

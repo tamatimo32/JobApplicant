@@ -118,7 +118,15 @@ _SINGLE_GENERIC_TITLES = {
     "stellenangebote", "internships", "internship", "stage", "stages",
     "apply", "postuler", "solliciteren", "bewerben", "home", "accueil",
     "contact", "about", "team", "people", "culture", "benefits",
+    "single position", "job details", "job description", "position details",
+    "vacancy details", "functiedetails", "vacaturedetails",
+    "detail de l offre", "stellenbeschreibung",
 }
+
+_LEADING_LABEL_PREFIX = re.compile(
+    r"^(?:vacature|vacancy|job\s+opening|offre\s+d['’ ]emploi|stellenangebot)\s*[:–—-]\s*",
+    re.IGNORECASE,
+)
 
 
 def _employer_tokens(employer: str) -> set[str]:
@@ -133,6 +141,10 @@ def clean_title(text: str, employer: str = "") -> str:
     text = re.sub(r"\s+", " ", text or "").strip(" -|–—·•\n\t")
     if not text:
         return ""
+
+    stripped_prefix = _LEADING_LABEL_PREFIX.sub("", text).strip()
+    if len(stripped_prefix) >= 6:
+        text = stripped_prefix
 
     emp_fold = fold(re.sub(r"\s*\(.*?\)", "", employer)).strip() if employer else ""
 
@@ -211,15 +223,36 @@ _NON_POSTING_PATH = re.compile(
     r"blog|news|actualites|nieuws|press|events|webinars|publications|media|"
     r"stor(y|ies)|testimonials?|temoignages?|getuigenissen?|ambassadors?|"
     r"our-people|people|our-team|meet-the-team|meet-our-people|equipe|ons-team|"
+    r"werknemers|medewerkers|collaborateurs|mitarbeiter|"
     r"leadership|management-team|board|governance|directory|authors|speakers|"
     r"our-culture|culture|life-at[-a-z0-9]*|why-join[-a-z0-9]*|benefits|"
     r"values|diversity|inclusion|sustainability-report|annual-report|"
     r"services|products|solutions|projects|case-studies|clients|sectors|"
     r"login|log-in|signin|sign-in|register|signup|account|forgot-password|"
-    r"job-alerts?|jobalerts?|alertes?-emploi|saved-jobs|talent-network"
+    r"job-alerts?|jobalerts?|vacature-alerts?|alertes?-emploi|saved-jobs|talent-network|"
+    r"job-fairs?|salon-emploi|"
+    r"spontaneous(?:-application)?|open-application|candidature-spontanee|spontaan-solliciteren"
     r")(/|$|\.)",
     re.IGNORECASE,
 )
+
+_ERROR_PAGE_URL = re.compile(
+    r"(?:^|/)(?:error|errorpage|errors|notfound|not-found|page-not-found|404|500)(?:/|$|\?|\.[a-z0-9]{2,5}$)"
+    r"|[?&](?:errortype|error_code|errorcode)=",
+    re.IGNORECASE,
+)
+
+
+def is_error_page_url(url: str) -> bool:
+    """True when *url* points to an HTTP/CMS error or exception page."""
+    if not url:
+        return True
+    try:
+        sp = up.urlsplit(url)
+    except ValueError:
+        return True
+    target = (sp.path or "/") + (("?" + sp.query) if sp.query else "")
+    return bool(_ERROR_PAGE_URL.search(target))
 
 # Bare careers/jobs hub paths with no specific job slug or id after them
 _BARE_HUB_END = re.compile(
@@ -233,7 +266,7 @@ _BARE_HUB_END = re.compile(
 )
 
 _JOB_QUERY_PARAM = re.compile(
-    r"(?:^|&)(?:job[_-]?id|gh_jid|jid|id|req(?:uisition)?[_-]?id|vacancy[_-]?id|post[_-]?id)=[^&]+",
+    r"(?:^|&)(?:job[_-]?id|gh_jid|jid|id|position[_-]?id|req(?:uisition)?[_-]?id|vacancy[_-]?id|post[_-]?id)=[^&]+",
     re.IGNORECASE,
 )
 
@@ -253,6 +286,8 @@ def _norm_url(url: str) -> str:
 def is_non_posting_url(url: str, base_url: str = "") -> bool:
     """True when *url* points to site chrome, a hub root, or a non-job page."""
     if not url or not url.lower().startswith("http"):
+        return True
+    if is_error_page_url(url):
         return True
     parts = up.urlsplit(url)
     path = parts.path or "/"
@@ -290,25 +325,25 @@ JOB_SIGNAL_CATEGORIES: dict[str, list[tuple[str, re.Pattern]]] = {
     "role_mission": [
         (label, re.compile(pat)) for label, pat in [
             ("responsibilities", r"\b(key |main |your )?responsibilities\b"),
-            ("your role", r"\b(your role|about the role|the role|role overview|in this role)\b"),
-            ("job description", r"\b(job description|position summary|job summary|what you will do|what you ll do|your tasks|key duties|main duties)\b"),
+            ("your role", r"\b(your role|about the role|the role|role overview|role description|role accountabilities|key accountabilities|in this role)\b"),
+            ("job description", r"\b(job description|position summary|position overview|job summary|what you will do|what you ll do|your tasks|key duties|main duties)\b"),
             ("reporting to", r"\b(you will be responsible|reporting to)\b"),
-            ("vos missions", r"\b(vos missions|votre mission|missions principales|description du poste|a propos du poste|vos responsabilites|taches principales)\b"),
+            ("vos missions", r"\b(vos missions|votre mission|missions principales|missions et responsabilites|description du poste|a propos du poste|le poste|vos responsabilites|taches principales|en quoi consiste le job)\b"),
             ("votre role", r"\b(votre role|vous serez charge|vous aurez pour mission|rattache a|rattache au)\b"),
-            ("functieomschrijving", r"\b(jouw functie|functieomschrijving|functiebeschrijving|takenpakket|jouw taken|wat ga je doen|verantwoordelijkheden|je staat in voor|over de functie|in deze functie)\b"),
+            ("functieomschrijving", r"\b(jouw functie|functieomschrijving|functiebeschrijving|takenpakket|jouw taken|wat ga je doen|wat houdt de job in|de job in het kort|over de job|inhoud van de functie|taken en verantwoordelijkheden|je belangrijkste verantwoordelijkheden|verantwoordelijkheden|je staat in voor|over de functie|in deze functie)\b"),
             ("ihre aufgaben", r"\b(ihre aufgaben|deine aufgaben|aufgabenbereich|stellenbeschreibung|was sie erwartet|was dich erwartet|tatigkeitsbereich)\b"),
         ]
     ],
     "profile_requirements": [
         (label, re.compile(pat)) for label, pat in [
-            ("requirements", r"\b(requirements|qualifications|minimum qualifications|preferred qualifications|required skills|essential skills)\b"),
+            ("requirements", r"\b(requirements|qualifications|minimum qualifications|preferred qualifications|qualifications experience|required skills|essential skills)\b"),
             ("your profile", r"\b(your profile|candidate profile|who you are|what you bring|skills and experience)\b"),
             ("we are looking for", r"\b(we are looking for|what we are looking for|who we are looking for)\b"),
             ("degree / experience", r"\b(bachelor s degree|master s degree|degree in|years of experience|proven experience|fluent in|proficiency in)\b"),
             ("votre profil", r"\b(votre profil|profil recherche|competences requises|prerequis|nous recherchons|ce que nous recherchons|vous justifiez|vous disposez)\b"),
             ("diplome / experience", r"\b(diplome|bac \+|annees d experience|premiere experience|maitrise du|maitrise de)\b"),
-            ("jouw profiel", r"\b(jouw profiel|je profiel|het profiel|vereisten|functie eisen|wat verwachten wij|wij zoeken|we zoeken|wie ben jij|wat breng je mee|je beschikt over|vereist)\b"),
-            ("diploma / ervaring", r"\b(diploma|master|bachelor|jaar ervaring|goede kennis van)\b"),
+            ("jouw profiel", r"\b(jouw profiel|je profiel|het profiel|gezocht profiel|ideale collega|ideale kandidaat|vereisten|functie eisen|wat verwachten wij|wij zoeken|we zoeken|wie zoeken wij|wie zoeken we|wie ben jij|wat breng je mee|wat je meebrengt|je beschikt over|vereist)\b"),
+            ("diploma / ervaring", r"\b(diploma|masterdiploma|bachelordiploma|master|bachelor|jaren? ervaring|goede kennis van)\b"),
             ("ihr profil", r"\b(ihr profil|dein profil|anforderungsprofil|anforderungen|qualifikationen|was sie mitbringen|wir suchen|abgeschlossenes studium|berufserfahrung)\b"),
         ]
     ],
@@ -318,16 +353,16 @@ JOB_SIGNAL_CATEGORIES: dict[str, list[tuple[str, re.Pattern]]] = {
             ("contract / hours", r"\b(full time|part time|permanent contract|fixed term|temporary contract|employment type|hybrid working)\b"),
             ("nous offrons", r"\b(nous offrons|ce que nous offrons|notre offre|nos avantages|package salarial|salaire attractif)\b"),
             ("cdi / cdd / temps plein", r"\b(cdi|cdd|temps plein|temps partiel|contrat a duree|cheques repas|lieu de travail|type de contrat)\b"),
-            ("wij bieden", r"\b(wij bieden|wat bieden wij|ons aanbod|arbeidsvoorwaarden|verloning|loonpakket|salarispakket|marktconform)\b"),
-            ("voltijds / contract", r"\b(voltijds|deeltijds|onbepaalde duur|bepaalde duur|vast contract|maaltijdcheques|plaats van tewerkstelling)\b"),
+            ("wij bieden", r"\b(wij bieden|wat wij jou bieden|wat wij bieden|wat we bieden|wat bieden wij|wat bieden we|ons aanbod|arbeidsvoorwaarden|verloning|loonpakket|salarispakket|marktconform)\b"),
+            ("voltijds / contract", r"\b(voltijds|deeltijds|onbepaalde duur|bepaalde duur|vast contract|maaltijdcheques|bedrijfswagen|mobiliteitsbudget|plaats van tewerkstelling)\b"),
             ("wir bieten", r"\b(wir bieten|was wir bieten|unser angebot|vollzeit|teilzeit|unbefristet|befristet|festanstellung|arbeitsort)\b"),
         ]
     ],
     "apply_cta": [
         (label, re.compile(pat)) for label, pat in [
             ("apply", r"\b(apply now|apply online|apply for this|apply today|how to apply|submit your application|send your cv|send your resume|upload your cv|cover letter|motivation letter|application deadline|closing date|recruitment process|equal opportunity employer)\b"),
-            ("postuler", r"\b(postuler|postulez|comment postuler|envoyer votre candidature|envoyez votre candidature|envoyez votre cv|lettre de motivation|date limite de candidature|processus de recrutement|offre d emploi)\b"),
-            ("solliciteren", r"\b(solliciteer|solliciteren|hoe solliciteren|stuur je cv|bezorg ons je cv|motivatiebrief|sollicitatieprocedure|selectieprocedure|uiterste inschrijvingsdatum|reageer voor|interesse in deze functie)\b"),
+            ("postuler", r"\b(postuler|postulez|candidatez|comment postuler|envoyer votre candidature|envoyez votre candidature|envoyez votre cv|envoyez nous votre cv|attendons votre cv|attendons vos candidatures|lettre de motivation|date limite de candidature|processus de recrutement|offre d emploi)\b"),
+            ("solliciteren", r"\b(soll?iciteer|soll?iciteren|hoe solliciteren|stuur je cv|stuur jouw cv|mail je cv|bezorg ons je cv|motivatiebrief|sollicitatieprocedure|selectieprocedure|uiterste inschrijvingsdatum|reageer voor|interesse in deze functie)\b"),
             ("bewerben", r"\b(jetzt bewerben|online bewerben|bewerben sie sich|bewerbung|lebenslauf|motivationsschreiben|bewerbungsfrist|stellenanzeige)\b"),
         ]
     ],
@@ -336,17 +371,25 @@ JOB_SIGNAL_CATEGORIES: dict[str, list[tuple[str, re.Pattern]]] = {
 # Explicit recruitment intent: never appears in employee bios or product pages
 _RECRUITMENT_INTENT = re.compile(
     r"\b("
-    r"responsibilities|your role|about the role|job description|what you will do|"
+    r"responsibilities|your role|about the role|role description|role accountabilities|"
+    r"job description|what you will do|"
     r"requirements|qualifications|your profile|candidate profile|who you are|"
     r"we are looking for|what we offer|permanent contract|fixed term|"
     r"apply now|apply online|apply for this|submit your application|send your cv|"
     r"how to apply|application deadline|closing date|"
-    r"vos missions|votre mission|description du poste|votre profil|profil recherche|"
-    r"competences requises|nous recherchons|nous offrons|cdi|cdd|"
-    r"postuler|postulez|envoyer votre candidature|envoyez votre cv|lettre de motivation|"
-    r"jouw functie|functieomschrijving|takenpakket|jouw profiel|vereisten|vereist|"
-    r"wij zoeken|we zoeken|wij bieden|ons aanbod|onbepaalde duur|bepaalde duur|"
-    r"solliciteer|solliciteren|stuur je cv|motivatiebrief|"
+    r"vos missions|votre mission|missions et responsabilites|description du poste|"
+    r"votre profil|profil recherche|competences requises|nous recherchons|"
+    r"nous offrons|package salarial|cdi|cdd|"
+    r"postuler|postulez|candidatez|envoyer votre candidature|envoyez votre cv|"
+    r"attendons votre cv|attendons vos candidatures|lettre de motivation|"
+    r"jouw functie|functieomschrijving|takenpakket|de job in het kort|over de job|"
+    r"je belangrijkste verantwoordelijkheden|wat houdt de job in|"
+    r"jouw profiel|gezocht profiel|ideale collega|ideale kandidaat|wat je meebrengt|"
+    r"masterdiploma|bachelordiploma|vereisten|vereist|"
+    r"wij zoeken|we zoeken|wie zoeken wij|wie zoeken we|"
+    r"wij bieden|wat wij jou bieden|wat wij bieden|wat we bieden|ons aanbod|"
+    r"loonpakket|salarispakket|onbepaalde duur|bepaalde duur|"
+    r"soll?iciteer|soll?iciteren|stuur je cv|stuur jouw cv|mail je cv|motivatiebrief|"
     r"ihre aufgaben|stellenbeschreibung|ihr profil|anforderungen|wir suchen|"
     r"wir bieten|unbefristet|jetzt bewerben|bewerbungsfrist"
     r")\b"
@@ -447,26 +490,47 @@ def _pick_ld_posting(items: list[dict], base_url: str,
     return None
 
 
+_MAILTO_APPLY_TEXT = re.compile(
+    r"\b(apply|postul\w*|candidat\w*|soll?iciteer\w*|soll?iciteren|bewerb\w*|cv|resume)\b"
+)
+
+
+def _has_mailto_apply(page: H.Page) -> bool:
+    for a in page.anchors:
+        if (a.href or "").strip().lower().startswith("mailto:"):
+            if _MAILTO_APPLY_TEXT.search(fold(a.text or "")):
+                return True
+    return False
+
+
 def _best_title(page: H.Page, candidate_title: str, employer: str) -> str:
     h1 = clean_title(page.h1, employer)
+    h2 = clean_title(page.h2, employer)
     cand = clean_title(candidate_title, employer)
     doc = clean_title(page.title, employer)
 
-    if h1 and 4 <= len(h1) <= 140 and not is_header_or_hub_title(h1, employer):
-        # Prefer h1 when candidate title was missing, generic, or much noisier
-        if not cand or is_header_or_hub_title(cand, employer):
-            return h1
-        if len(cand) > 100 or "read more" in fold(cand) or "apply" in fold(cand):
-            return h1
-        # If h1 has a role word or matches candidate closely, h1 is authoritative
-        if has_role_word(h1):
-            return h1
+    for heading in (h1, doc, h2):
+        if heading and 4 <= len(heading) <= 140 and not is_header_or_hub_title(heading, employer):
+            if not cand or is_header_or_hub_title(cand, employer):
+                return heading
+            fc = fold(cand)
+            if (len(cand) > 100
+                    or "read more" in fc or "read full" in fc
+                    or "apply" in fc or "postul" in fc
+                    or "bekijk" in fc or "lees meer" in fc
+                    or "voir l" in fc):
+                return heading
+            # Real page headings preserve true accents and acronyms ("en CO2")
+            # better than a provisional URL-slug title ("En Co2").
+            if fold(heading) == fc:
+                return heading
+            if heading == h1 and has_role_word(h1):
+                return h1
     if cand and not is_header_or_hub_title(cand, employer):
         return cand
-    if h1 and not is_header_or_hub_title(h1, employer):
-        return h1
-    if doc and not is_header_or_hub_title(doc, employer):
-        return doc
+    for fallback in (h1, doc, h2):
+        if fallback and not is_header_or_hub_title(fallback, employer):
+            return fallback
     return ""
 
 
@@ -478,8 +542,10 @@ def evaluate_job_page(page: H.Page, *, base_url: str = "",
     today = today or date.today()
     body = (page.main_text or page.text or "").strip()
 
-    # 1. Closed / expired / 404 check on title and opening text
-    head_blob = fold(f"{page.title} {page.h1} {body[:600]}")
+    # 1. Closed / expired / 404 / error-URL check on URL, title and opening text
+    if base_url and is_error_page_url(base_url):
+        return JobPageVerdict(False, reason="error page URL")
+    head_blob = fold(f"{page.title} {page.h1} {page.h2} {body[:600]}")
     if _CLOSED_OR_MISSING.search(head_blob):
         return JobPageVerdict(False, reason="closed or missing vacancy")
 
@@ -528,6 +594,9 @@ def evaluate_job_page(page: H.Page, *, base_url: str = "",
 
     # 4. Match generic job-posting structure ("random job posting keywords")
     by_cat, has_intent = match_job_signals(body)
+    if _has_mailto_apply(page):
+        by_cat.setdefault("apply_cta", []).append("mailto apply")
+        has_intent = True
     cats = list(by_cat.keys())
     signals = [s for group in by_cat.values() for s in group]
 

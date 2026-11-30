@@ -1023,5 +1023,280 @@ class DeletePostingsServerTest(unittest.TestCase):
             self.assertIn("No recorded job postings", out.read_text(encoding="utf-8"))
 
 
+class RealWorldCareerPortalsRegressionTest(unittest.TestCase):
+    """Regression suite for real-world SME and enterprise ATS career portals."""
+
+    def test_eluse_root_vacature_slug_cta_h2_and_dutch_signals(self):
+        """E-Luse: root /vacature-... slug, generic CTA, <h2> title, 1-'l' soliciteer."""
+        from unittest.mock import patch
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        listing_html = """<html lang="nl-BE"><head><title>Jobs - E-Luse</title></head>
+        <body><main>
+          <h1>Jobs bij E-Luse</h1>
+          <div class="card">
+            <h3>Project Ingenieur Energie en CO2</h3>
+            <a href="https://e-luse.be/vacature-project-ingenieur-energie-en-co2/">
+              Bekijk de volledige vacature
+            </a>
+          </div>
+          <p>Geen passende job? Stuur een <a href="mailto:tim@e-luse.be">spontane sollicitatie</a>.</p>
+        </main></body></html>"""
+
+        detail_html = """<html lang="nl-BE">
+        <head><title>Vacature: Project Ingenieur Energie en CO2 - E-Luse</title></head>
+        <body><main>
+          <h2>Project Ingenieur Energie en CO2</h2>
+          <p><strong>De job in het kort:</strong> Je begeleidt bedrijven bij energie-audits,
+          koolstofvoetafdruk (GHG Protocol, ISO 14064) en CSRD rapportering.</p>
+          <p><strong>Ideale collega:</strong> Masterdiploma bio-ingenieur of industrieel
+          ingenieur energie met 0 tot 3 jaren ervaring.</p>
+          <p><strong>Wat wij jou bieden:</strong> Een aantrekkelijk loonpakket met
+          mobiliteitsbudget, maaltijdcheques en hybride telewerk.</p>
+          <p><a href="mailto:tim@e-luse.be">Soliciteer nu</a></p>
+        </main></body></html>"""
+
+        pages = {
+            "https://e-luse.be/jobs/": Response(
+                url="https://e-luse.be/jobs/", status=200,
+                text=listing_html, content_type="text/html; charset=utf-8",
+            ),
+            "https://e-luse.be/vacature-project-ingenieur-energie-en-co2/": Response(
+                url="https://e-luse.be/vacature-project-ingenieur-energie-en-co2/",
+                status=200, text=detail_html, content_type="text/html; charset=utf-8",
+            ),
+        }
+
+        src = Source(
+            id="company-BE-e-luse", name="E-Luse", category="company", country="BE",
+            url="https://www.e-luse.be", listing_url="https://e-luse.be/jobs/",
+            language="nl", sector="env_consulting", size="sme",
+            access="open", fit="high", priority=1, verified="yes", notes="",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "eluse.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.get",
+                           side_effect=lambda u: pages.get(u, Response(url=u, status=404, text="", error="404"))):
+                    rep = crawl([src], CORE, store, Path(tmp) / "cache", verbose=False)
+                self.assertEqual(rep.postings, 1)
+                rows = store.ranked()
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["title"], "Project Ingenieur Energie en CO2")
+                self.assertEqual(rows[0]["language"], "nl")
+                self.assertIn("GHG Protocol", rows[0]["description"])
+            finally:
+                store.close()
+
+    def test_elia_errorpage_rejected_and_rmk_sitemal_feed_verified(self):
+        """Elia: never follow /errorpage/ on jobs.* host; parse /sitemal.xml + SSR detail."""
+        from unittest.mock import patch
+        from job_finder import html as H
+        from job_finder.adapters import find_careers_url
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        err_html = """<html><head><title>Error Page</title></head><body>
+        <a href="https://jobs.eliagroup.eu/errorpage/?errortype=Exception&amp;locale=de_DE">Deutsch</a>
+        <a href="https://jobs.eliagroup.eu/errorpage/?errortype=Exception&amp;locale=en_GB">English</a>
+        <p>Oops! Something went wrong.</p></body></html>"""
+        self.assertEqual(
+            find_careers_url(H.parse(err_html), "https://jobs.eliagroup.eu/errorpage/?errortype=Exception"),
+            "",
+        )
+
+        rmk_listing_html = """<html lang="en-GB"><head>
+        <title>Elia Jobs</title>
+        <script src="https://rmkcdn.successfactors.com/elia/bootstrap.js"></script>
+        </head><body><main><h1>All Jobs at Elia</h1>
+        <div id="companymatch-widget"></div></main></body></html>"""
+
+        sitemal_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <source>
+          <job>
+            <title>Junior Energy Transition &amp; Grid Sustainability Analyst</title>
+            <url>https://jobs.eliagroup.eu/elia/job/Brussels-Energy-Transition-Analyst/1377595057/</url>
+            <location>Brussels, BE, 1000</location>
+            <date>2026-11-24</date>
+          </job>
+          <job>
+            <title>Senior Substation Engineer</title>
+            <url>https://jobs.eliagroup.eu/50Hertz/job/Berlin-Substation-Engineer/998877665/</url>
+            <location>Berlin, DE, 10557</location>
+            <date>2026-11-24</date>
+          </job>
+        </source>"""
+
+        elia_detail_html = """<html lang="en"><head>
+        <title>Junior Energy Transition &amp; Grid Sustainability Analyst | Elia Group</title>
+        </head><body><main>
+        <h1>Junior Energy Transition &amp; Grid Sustainability Analyst</h1>
+        <h2>Role description</h2>
+        <p>Join Elia in Brussels to model renewable energy integration, carbon intensity,
+        EU Taxonomy alignment and grid decarbonisation scenarios using Python and Power BI.</p>
+        <h2>Your profile</h2>
+        <p>Master's degree in environmental or energy engineering; 0-2 years of experience;
+        fluent in English and French or Dutch.</p>
+        <h2>What we offer</h2>
+        <p>Permanent contract in Brussels with hybrid working and a competitive salary package.</p>
+        <a href="/apply/1377595057">Apply now</a>
+        </main></body></html>"""
+
+        pages = {
+            "https://jobs.eliagroup.eu/elia/go/All-Jobs-list/8944302/?locale=en_GB": Response(
+                url="https://jobs.eliagroup.eu/elia/go/All-Jobs-list/8944302/?locale=en_GB",
+                status=200, text=rmk_listing_html, content_type="text/html; charset=utf-8",
+            ),
+            "https://jobs.eliagroup.eu/sitemal.xml": Response(
+                url="https://jobs.eliagroup.eu/sitemal.xml",
+                status=200, text=sitemal_xml, content_type="application/xml; charset=utf-8",
+            ),
+            "https://jobs.eliagroup.eu/elia/job/Brussels-Energy-Transition-Analyst/1377595057/": Response(
+                url="https://jobs.eliagroup.eu/elia/job/Brussels-Energy-Transition-Analyst/1377595057/",
+                status=200, text=elia_detail_html, content_type="text/html; charset=utf-8",
+            ),
+        }
+
+        src = Source(
+            id="company-BE-elia-group", name="Elia Group", category="company", country="BE",
+            url="https://www.elia.be",
+            listing_url="https://jobs.eliagroup.eu/elia/go/All-Jobs-list/8944302/?locale=en_GB",
+            language="en/fr/nl", sector="energy", size="large",
+            access="open", fit="high", priority=1, verified="", notes="",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "elia.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.get",
+                           side_effect=lambda u: pages.get(u, Response(url=u, status=404, text="", error="404"))):
+                    rep = crawl([src], CORE, store, Path(tmp) / "cache", verbose=False)
+                self.assertEqual(rep.postings, 1)
+                rows = store.ranked()
+                self.assertEqual(len(rows), 1)
+                self.assertIn("Energy Transition", rows[0]["title"])
+                self.assertNotIn("Berlin", rows[0]["location"])
+                self.assertIn("Power BI", rows[0]["description"])
+            finally:
+                store.close()
+
+    def test_arcadis_sibling_subdomain_and_eightfold_pcsx_crawl(self):
+        """Arcadis: sibling subdomain careers.arcadis.com -> jobs.arcadis.com + PCSX API."""
+        import json
+        from unittest.mock import patch
+        from job_finder.content import is_header_or_hub_title
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        # Eightfold SSR shells render <h1>Single Position</h1>; never accept as a title.
+        self.assertTrue(is_header_or_hub_title("Single Position", "Arcadis"))
+
+        splash_html = """<html lang="en"><head><title>Careers at Arcadis</title></head>
+        <body><a href="https://jobs.arcadis.com/careers?domain=arcadis.com">Search all jobs</a>
+        </body></html>"""
+
+        pcsx_shell_html = """<html lang="en"><head><title>Careers | Arcadis</title>
+        <script>window.pcsxConfig = {"domain": "arcadis.com"};</script>
+        </head><body><div id="pcsx-app"></div></body></html>"""
+
+        search_json = json.dumps({
+            "status": 200,
+            "data": {
+                "count": 1,
+                "positions": [
+                    {
+                        "id": 563671533479006,
+                        "name": "Environmental & Sustainability Consultant",
+                        "locations": ["Brussels, Belgium"],
+                        "postedTs": 1795618134,
+                        "positionUrl": "/careers/job/563671533479006",
+                    }
+                ],
+            },
+        })
+
+        detail_json = json.dumps({
+            "status": 200,
+            "data": {
+                "id": 563671533479006,
+                "name": "Environmental & Sustainability Consultant",
+                "publicUrl": "https://jobs.arcadis.com/careers/job/563671533479006?domain=arcadis.com",
+                "standardizedLocations": ["Brussels, Belgium"],
+                "efcustomTextExternallyPostedDate": ["2026-11-25"],
+                "jobDescription": (
+                    "<h3>Role description</h3>"
+                    "<p>Support Belgian industrial and public clients on LCA, CSRD double "
+                    "materiality, GHG Protocol carbon accounting and environmental permitting.</p>"
+                    "<h3>Qualifications &amp; Experience</h3>"
+                    "<p>Master's degree in bioengineering or environmental science with 0-2 years "
+                    "of experience and strong analytical skills in Excel or Power BI.</p>"
+                    "<h3>What we offer</h3><p>Full-time permanent contract in Brussels.</p>"
+                ),
+            },
+        })
+
+        def fake_get(u: str) -> Response:
+            if u == "https://careers.arcadis.com/":
+                return Response(url=u, status=200, text=splash_html, content_type="text/html")
+            if u == "https://jobs.arcadis.com/careers?domain=arcadis.com":
+                return Response(url=u, status=200, text=pcsx_shell_html, content_type="text/html")
+            if u.startswith("https://jobs.arcadis.com/api/pcsx/search?"):
+                return Response(url=u, status=200, text=search_json, content_type="application/json")
+            if u.startswith("https://jobs.arcadis.com/api/pcsx/position_details?"):
+                return Response(url=u, status=200, text=detail_json, content_type="application/json")
+            return Response(url=u, status=404, text="", error="404")
+
+        src = Source(
+            id="company-BE-arcadis", name="Arcadis", category="company", country="BE",
+            url="https://www.arcadis.com", listing_url="https://careers.arcadis.com/",
+            language="en/fr/nl", sector="env_consulting", size="large",
+            access="open", fit="high", priority=1, verified="", notes="",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "arcadis.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.get", side_effect=fake_get):
+                    rep = crawl([src], CORE, store, Path(tmp) / "cache", verbose=False)
+                self.assertEqual(rep.postings, 1)
+                rows = store.ranked()
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["title"], "Environmental & Sustainability Consultant")
+                self.assertEqual(rows[0]["location"], "Brussels, Belgium")
+                self.assertEqual(rows[0]["posted"], "2026-11-25")
+                self.assertIn("CSRD double materiality", rows[0]["description"])
+            finally:
+                store.close()
+
+    def test_multiline_card_anchor_uses_heading_not_full_card_text(self):
+        """Card <a> tags wrapping title + location + blurb (>160 chars) keep the <h3> title."""
+        card_html = """<html><body>
+        <a href="https://www.mobius.eu/en/jobs/sustainability-consultant-1042">
+          <h3>Sustainability &amp; CSRD Consultant</h3>
+          <div>Brussels, Ghent · Full-time · Permanent</div>
+          <p>Guide Belgian and European organisations through double materiality,
+          carbon footprinting, circular value chains and sustainability strategy
+          implementation from day one.</p>
+        </a>
+        </body></html>"""
+        ctx = Context(
+            source=Source(
+                id="company-BE-mobius", name="Mobius", category="company", country="BE",
+                url="https://www.mobius.eu", listing_url="https://www.mobius.eu/en/jobs",
+                language="en", sector="env_consulting", size="mid",
+                access="open", fit="high", priority=1, verified="yes", notes="",
+            ),
+            base_url="https://www.mobius.eu/en/jobs",
+            today=date(2026, 11, 29),
+            language="en",
+        )
+        postings, adapter = extract_postings(card_html, ctx)
+        self.assertEqual(adapter, "links")
+        self.assertEqual(len(postings), 1)
+        self.assertEqual(postings[0].title, "Sustainability & CSRD Consultant")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

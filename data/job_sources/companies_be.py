@@ -92,7 +92,7 @@ c("RSK Group", "https://www.rskgroup.com", "env_consulting", "large", "high", 2)
 c("Antea Group Belgium", "https://www.anteagroup.be", "env_consulting", "mid", "high", 1)
 c("Arcadis", "https://www.arcadis.com", "env_consulting", "large", "high", 1,
   "One row for the firm; practices in BE, CH and AU.")
-c("Sweco Belgium", "https://www.sweco.be", "env_consulting", "large", "high", 1)
+c("Sweco Belgium", "https://www.swecobelgium.be", "env_consulting", "large", "high", 1)
 c("WSP", "https://www.wsp.com", "env_consulting", "large", "high", 1,
   "One row for the firm; filter by country on the careers site. "
   "Practices exist in BE, CH, AU, NZ and AE.")
@@ -101,7 +101,7 @@ c("Ramboll", "https://www.ramboll.com", "env_consulting", "large", "high", 1,
 c("Arup Belgium", "https://www.arup.com", "engineering", "large", "high", 2)
 c("Mott MacDonald", "https://www.mottmac.com", "engineering", "large", "high", 2,
   "One row for the firm; practices in BE, CH, AU, NZ and AE.")
-c("Royal HaskoningDHV", "https://www.royalhaskoningdhv.com", "engineering", "large", "high", 2)
+c("Royal HaskoningDHV", "https://www.haskoning.com", "engineering", "large", "high", 2)
 c("ICF", "https://www.icf.com", "env_consulting", "large", "high", 2,
   "Heavy EU-policy practice in Brussels.")
 c("Guidehouse", "https://guidehouse.com", "env_consulting", "large", "high", 2)

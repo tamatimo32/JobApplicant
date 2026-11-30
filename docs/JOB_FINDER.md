@@ -93,8 +93,10 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
    | --- | --- | --- |
    | `jsonld` | the page embeds schema.org `JobPosting` | title, employer, town, dates, full description. The best case, and most ATS platforms do this. |
    | `eurobrussels` | anchors contain `/job_display/` | the card structure of that board, employer and town included |
-   | `links` | posting-shaped anchors on a board or careers page | candidate title and URL, then followed and verified on the detail page |
-   | `single` | a direct job URL or careers page with one verified role | `<h1>` / `<title>` and verified job body text |
+   | `links` | posting-shaped anchors, multi-line cards, or CTA buttons pointing to job-detail slugs | candidate title and URL, then followed and verified on the detail page |
+   | `single` | a direct job URL or careers page with one verified role | `<h1>` / `<h2>` / `<title>` and verified job body text |
+   | `eightfold` | Eightfold AI PCSX shell (`?domain=` / `pcsxConfig`) | `/api/pcsx/search` + `/api/pcsx/position_details` JSON with full descriptions |
+   | `sitemal-xml` | SAP SuccessFactors RMK widget shell (`rmkcdn.successfactors.com` / `/go/...`) | `/sitemal.xml` job feed filtered by brand/country, verified on each SSR `/job/...` detail page |
 
    For link-based listings (`links`, `eurobrussels`, or JSON-LD stubs without a
    body), `crawl` opens up to `--max-details` (default 25) candidate URLs per
