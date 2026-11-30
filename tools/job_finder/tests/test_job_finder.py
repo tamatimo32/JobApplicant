@@ -346,9 +346,12 @@ class QueryTest(unittest.TestCase):
         one = Q.select(qs, ["eurobrussels-energy"])
         self.assertEqual(len(one), 1)
         by_board = Q.select(qs, ["EuroBrussels"])
-        self.assertEqual(len(by_board), len(qs))
+        self.assertEqual(len(by_board), sum(1 for q in qs if q.board == "EuroBrussels"))
+        self.assertGreaterEqual(len(Q.select(qs, ["EU Careers"])), 1)
+        self.assertGreaterEqual(len(Q.select(qs, ["UN Careers"])), 1)
+        self.assertGreaterEqual(len(Q.select(qs, ["UNTalent"])), 3)
         by_label = Q.select(qs, ["intern"])
-        self.assertGreaterEqual(len(by_label), 1)
+        self.assertGreaterEqual(len(by_label), 2)
 
     def test_unknown_query_is_an_error_not_a_silent_empty_run(self):
         from job_finder import queries as Q
@@ -1296,6 +1299,365 @@ class RealWorldCareerPortalsRegressionTest(unittest.TestCase):
         self.assertEqual(adapter, "links")
         self.assertEqual(len(postings), 1)
         self.assertEqual(postings[0].title, "Sustainability & CSRD Consultant")
+
+
+class CrawlAccuracyAndEuUnRegressionTest(unittest.TestCase):
+    """Regressions from the 340-source Belgian crawl audit + EU & UN portals."""
+
+    def test_single_posting_false_positives_are_blocked_and_bleen_cards_extracted(self):
+        """Job boards, empty boards, splash hubs, and multi-card pages never match 'single'."""
+        today = date(2026, 11, 29)
+
+        # 1. Job board with recruitment prose must NEVER match SinglePostingAdapter
+        board_ctx = Context(
+            source=Source(
+                "job_board-BE-stepstone", "StepStone Belgium", "job_board", "BE",
+                "https://www.stepstone.be", "https://www.stepstone.be/vacatures",
+                "nl", "", "", "open", "medium", 1, "yes", "",
+            ),
+            base_url="https://www.stepstone.be/vacatures",
+            today=today, language="nl",
+        )
+        board_html = """<html lang="nl"><head><title>Vacatures op StepStone</title></head>
+        <body><h1>Vind jouw droomjob</h1>
+        <p>Jouw profiel, jouw functie en wat wij bieden bij duizenden werkgevers.
+        Solliciteer nu met jouw CV en motivatiebrief.</p></body></html>"""
+        posts, adp = extract_postings(board_html, board_ctx)
+        self.assertEqual(posts, [])
+        self.assertEqual(adp, "no-adapter")
+
+        # 2. Empty board ("Geen vacatures gevonden.") must yield 0 postings
+        ora_ctx = Context(
+            source=Source(
+                "company-BE-ora", "ORA Group", "company", "BE",
+                "https://www.oragroup.be", "https://www.oragroup.be/vacatures/",
+                "nl", "waste", "mid", "open", "medium", 2, "yes", "",
+            ),
+            base_url="https://www.oragroup.be/vacatures/",
+            today=today, language="nl",
+        )
+        ora_html = """<html lang="nl"><head><title>Vacatures - ORA Group</title></head>
+        <body><h1>Vacatures bij ORA</h1><p>Geen vacatures gevonden.</p>
+        <p>Stuur je CV voor een spontane sollicitatie; wij bieden een vast contract.</p></body></html>"""
+        self.assertEqual(extract_postings(ora_html, ora_ctx), ([], "no-adapter"))
+
+        # 3. Corporate splash ("Luminus.be" / "Toptalent bij De Lijn") without role word -> rejected
+        lum_ctx = Context(
+            source=Source(
+                "company-BE-luminus", "Luminus", "company", "BE",
+                "https://www.luminus.be", "https://www.luminus.be/fr/corporate/jobs/",
+                "fr", "energy", "large", "open", "high", 1, "yes", "",
+            ),
+            base_url="https://www.luminus.be/fr/corporate/jobs/",
+            today=today, language="fr",
+        )
+        lum_html = """<html lang="fr"><head><title>Travailler chez Luminus | Luminus.be</title></head>
+        <body><h1>Luminus.be</h1>
+        <p>Votre profil nous intéresse ! Découvrez nos avantages, notre package salarial,
+        CDI temps plein et comment postuler.</p></body></html>"""
+        self.assertEqual(extract_postings(lum_html, lum_ctx), ([], "no-adapter"))
+
+        # 4. Bleen 2-3 card layout (including "Delivery Lead" + "Sustainability Intern" in <strong>)
+        bleen_ctx = Context(
+            source=Source(
+                "company-BE-bleen", "Bleen", "company", "BE",
+                "https://www.bleen.be", "https://www.bleen.be/jobs",
+                "en", "env_consulting", "sme", "open", "high", 1, "yes", "",
+            ),
+            base_url="https://www.bleen.be/jobs",
+            today=today, language="en",
+        )
+        bleen_html = """<html lang="en"><head><title>Jobs | Bleen</title></head><body>
+        <h1>Join Bleen</h1>
+        <p>Your profile, responsibilities, what we offer, permanent contract, apply now.</p>
+        <a href="/jobs/communication-intern"><strong>Communication Intern</strong><p>Brussels · 6 months</p></a>
+        <a href="/jobs/delivery-lead"><strong>Delivery Lead</strong><p>Brussels · Full-time</p></a>
+        <a href="/jobs/sustainability-intern"><strong>Sustainability Intern</strong><p>Brussels · GHG &amp; CSRD</p></a>
+        </body></html>"""
+        b_posts, b_adp = extract_postings(bleen_html, bleen_ctx)
+        self.assertEqual(b_adp, "links")
+        self.assertEqual(
+            {p.title for p in b_posts},
+            {"Communication Intern", "Delivery Lead", "Sustainability Intern"},
+        )
+
+        # 5. Consultes single-page SME vacancy: slogan <h1> ignored, real role <h3> extracted
+        cons_ctx = Context(
+            source=Source(
+                "company-BE-consultes", "Consultes", "company", "BE",
+                "https://www.consultes.be", "https://www.consultes.be/werken-bij-consultes",
+                "nl", "env_consulting", "sme", "open", "high", 1, "yes", "",
+            ),
+            base_url="https://www.consultes.be/werken-bij-consultes",
+            today=today, language="nl",
+        )
+        cons_html = """<html lang="nl"><head><title>Werken bij Consultes</title></head>
+        <body><main>
+          <h1>Wens jij deel uit te maken van ons team?</h1>
+          <h3>Consultant Preventie - regio Kortrijk of Antwerpen</h3>
+          <p>Wat houdt de job in? Je adviseert klanten rond welzijn, milieu en preventie.</p>
+          <p>Jouw profiel: Je beschikt over een masterdiploma en 0 tot 3 jaar ervaring.</p>
+          <p>Wat bieden wij? Vast contract van onbepaalde duur met bedrijfswagen. Solliciteer nu met je CV.</p>
+        </main></body></html>"""
+        c_posts, c_adp = extract_postings(cons_html, cons_ctx)
+        self.assertEqual(c_adp, "single")
+        self.assertEqual(len(c_posts), 1)
+        self.assertEqual(c_posts[0].title, "Consultant Preventie - regio Kortrijk of Antwerpen")
+
+    def test_cta_buttons_prefix_stripping_and_careers_url_hardening(self):
+        """[Tell me more], [Go to vacancy], 'Postuler:' prefix, and locale-hop blocking."""
+        from job_finder import html as H
+        from job_finder.adapters import find_careers_url
+
+        # Enhesa /ja/careers locale hop, /saved-vacancies, /career-advice, /post-a-job must all be skipped
+        noisy_hub = H.parse("""<html><body>
+          <a href="https://www.enhesa.com/ja/careers/">Japanese Careers</a>
+          <a href="https://www.enhesa.com/careers/saved-vacancies">Saved vacancies</a>
+          <a href="https://www.enhesa.com/en/career-advice">Career advice</a>
+          <a href="https://www.enhesa.com/post-a-job">Post a job</a>
+          <a href="https://www.enhesa.com/recruiter/jobs/select-advert">Recruiter</a>
+          <a href="https://job-boards.greenhouse.io/enhesa">View open positions</a>
+        </body></html>""")
+        self.assertEqual(
+            find_careers_url(noisy_hub, "https://www.enhesa.com/careers/"),
+            "https://job-boards.greenhouse.io/enhesa",
+        )
+
+        # Data4Green / Bopro / Bruxelles Environnement CTAs & prefixes
+        cta_ctx = Context(
+            source=Source(
+                "company-BE-bruxelles-env", "Bruxelles Environnement", "company", "BE",
+                "https://environnement.brussels", "https://environnement.brussels/offres-emploi",
+                "fr", "public_body", "large", "open", "high", 1, "yes", "",
+            ),
+            base_url="https://environnement.brussels/offres-emploi",
+            today=date(2026, 11, 29), language="fr",
+        )
+        cta_html = """<html><body>
+          <a href="/jobs/stagiaire-en-biodiversite-101">Postuler: Stagiaire en biodiversité</a>
+          <a href="/jobs/esg-data-analyst-102">Tell me more</a>
+          <a href="/jobs/junior-sustainability-advisor-103">Go to vacancy</a>
+        </body></html>"""
+        posts, adp = extract_postings(cta_html, cta_ctx)
+        self.assertEqual(adp, "links")
+        self.assertEqual(
+            {p.title for p in posts},
+            {"Stagiaire en biodiversité", "Esg Data Analyst", "Junior Sustainability Advisor"},
+        )
+
+    def test_json_apis_vacancy_sitemap_eu_rmk_and_country_override(self):
+        """Recruitee, Jibe, Greenhouse (country override!), Remotive, XML sitemap, and .eu RMK."""
+        import json
+        from unittest.mock import patch
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        # Greenhouse board on a BE company with one Brussels job and one Arlington US job
+        gh_json = json.dumps({
+            "jobs": [
+                {
+                    "title": "Junior EHS & Sustainability Regulatory Analyst",
+                    "absolute_url": "https://job-boards.greenhouse.io/enhesa/jobs/4001",
+                    "location": {"name": "Brussels, Belgium"},
+                    "updated_at": "2026-11-27T10:00:00Z",
+                    "content": "<p>Responsibilities: Track EU CSRD, EHS and environmental regulations. Requirements: Master degree, 0-2 years experience, fluent English. Apply now.</p>",
+                },
+                {
+                    "title": "Account Executive",
+                    "absolute_url": "https://job-boards.greenhouse.io/enhesa/jobs/4002",
+                    "location": {"name": "Arlington, VA, United States"},
+                    "updated_at": "2026-11-27T10:00:00Z",
+                    "content": "<p>Responsibilities: Enterprise SaaS sales across North America. Requirements: 5 years of experience in B2B sales. Apply now.</p>",
+                },
+            ]
+        })
+        # Antea XML vacancy sitemap
+        antea_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <url><loc>https://anteagroup.be/nl/vacatures/adviseur-duurzaamheid-en-klimaat</loc><lastmod>2026-11-26</lastmod></url>
+          <url><loc>https://anteagroup.be/nl/vacatures/spontane-sollicitatie</loc></url>
+        </urlset>"""
+        antea_detail = """<html lang="nl"><head><title>Adviseur Duurzaamheid en Klimaat | Antea Group</title></head>
+        <body><main><h1>Adviseur Duurzaamheid en Klimaat</h1>
+        <p>Jouw functie: Je werkt mee aan LCA, koolstofvoetafdruk (GHG Protocol) en CSRD-projecten.</p>
+        <p>Jouw profiel: Masterdiploma bio-ingenieur met 0 tot 2 jaar ervaring.</p>
+        <p>Wij bieden: Vast contract in Gent of Antwerpen. Solliciteer nu.</p></main></body></html>"""
+
+        pages = {
+            "https://boards-api.greenhouse.io/v1/boards/enhesa/jobs?content=true": Response(
+                url="https://boards-api.greenhouse.io/v1/boards/enhesa/jobs?content=true",
+                status=200, text=gh_json, content_type="application/json",
+            ),
+            "https://anteagroup.be/sitemap/vacancies": Response(
+                url="https://anteagroup.be/sitemap/vacancies",
+                status=200, text=antea_xml, content_type="application/xml",
+            ),
+            "https://anteagroup.be/nl/vacatures/adviseur-duurzaamheid-en-klimaat": Response(
+                url="https://anteagroup.be/nl/vacatures/adviseur-duurzaamheid-en-klimaat",
+                status=200, text=antea_detail, content_type="text/html",
+            ),
+        }
+        sources = [
+            Source("company-BE-enhesa", "Enhesa", "company", "BE", "https://www.enhesa.com",
+                   "https://boards-api.greenhouse.io/v1/boards/enhesa/jobs?content=true",
+                   "en", "esg_software", "mid", "open", "high", 1, "yes", ""),
+            Source("company-BE-antea", "Antea Group Belgium", "company", "BE", "https://anteagroup.be",
+                   "https://anteagroup.be/sitemap/vacancies",
+                   "nl", "env_consulting", "large", "open", "high", 1, "yes", ""),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "test.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.get",
+                           side_effect=lambda u: pages.get(u, Response(url=u, status=404, text="", error="404"))):
+                    rep = crawl(sources, CORE, store, Path(tmp) / "cache", verbose=False)
+                self.assertEqual(rep.postings, 3)
+                rows = {r["title"]: r for r in store.ranked(include_excluded=True)}
+                self.assertEqual(rows["Junior EHS & Sustainability Regulatory Analyst"]["country"], "BE")
+                # Arlington job must NOT inherit BE!
+                self.assertEqual(rows["Account Executive"]["country"], "US")
+                self.assertLess(rows["Account Executive"]["s_geography"], rows["Junior EHS & Sustainability Regulatory Analyst"]["s_geography"])
+                self.assertIn("Adviseur Duurzaamheid en Klimaat", rows)
+            finally:
+                store.close()
+
+    def test_eu_and_un_rss_and_untalent_adapters_and_civil_service_grades(self):
+        """EU Careers RSS, UN Careers RSS, UNTalent expired cutoff, and EU/UN grade detection."""
+        from unittest.mock import patch
+        from job_finder import registry as reg
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        # Civil-service grade detection
+        self.assertEqual(seniority.detect("Policy Officer - Climate Action (AD 5)").level, "graduate")
+        self.assertEqual(seniority.detect("Expert - Biodiversity Monitoring (FG IV)").level, "graduate")
+        self.assertEqual(seniority.detect("Associate Environmental Affairs Officer (P-2)").level, "graduate")
+        self.assertEqual(seniority.detect("Environmental Affairs Intern (I-1)").level, "intern")
+        self.assertEqual(seniority.detect("Programme Management Officer (P-3)").level, "mid")
+        self.assertEqual(seniority.detect("Senior Climate Officer (P-4)").level, "senior")
+        self.assertEqual(seniority.detect("Director for Green Transition (AD 14)").level, "exec")
+
+        eu_rss = """<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel><title>EU Careers</title>
+          <item>
+            <title>Project Officer – Climate &amp; Sustainable Energy</title>
+            <link>https://eu-careers.europa.eu/jobs/project-officer-climate-energy_en</link>
+            <description>&lt;p&gt;Support European Green Deal, GHG emissions monitoring, life cycle assessment and clean energy transition programmes in Brussels. Application deadline: 20/12/2026.&lt;/p&gt;</description>
+            <pubDate>Thu, 26 Nov 2026 10:00:00 +0000</pubDate>
+            <category>CINEA - European Climate, Infrastructure and Environment Executive Agency</category>
+            <category>Contract Staff</category>
+            <category>FG IV</category>
+            <category>Brussels</category>
+            <category>Climate</category>
+          </item>
+        </channel></rss>"""
+
+        un_rss = """<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel><title>UN Careers</title>
+          <item>
+            <title>ASSOCIATE ENVIRONMENTAL AFFAIRS OFFICER (P-2)</title>
+            <link>https://careers.un.org/jobSearchDescription/289001?language=en</link>
+            <description>Job ID: 289001&lt;br/&gt;Job Family: Environmental Affairs&lt;br/&gt;Department/Office: UNITED NATIONS ENVIRONMENT PROGRAMME&lt;br/&gt;Duty Station: GENEVA&lt;br/&gt;Posted Date: 25/11/2026&lt;br/&gt;Deadline: 24/12/2026</description>
+            <pubDate>Wed, 25 Nov 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item>
+            <title>EXPIRED OFFICER</title>
+            <link>https://careers.un.org/jobSearchDescription/100001?language=en</link>
+            <description>Job ID: 100001&lt;br/&gt;Department/Office: UNEP&lt;br/&gt;Duty Station: BRUSSELS&lt;br/&gt;Deadline: 01/01/2025</description>
+          </item>
+        </channel></rss>"""
+
+        untalent_listing = """<html lang="en"><body>
+          <h1>Every open position in the UN in Environment</h1>
+          <a href="https://untalent.org/jobs-at-unep/in-environment/contract-all/europe">UNEP - United Nations Environment Programme</a>
+          <h1><a href="https://untalent.org/jobs/sustainability-and-eu-policy-intern">Sustainability and EU Policy Intern</a></h1>
+          <p>Brussels (Belgium)</p>
+          <p>Internship · Environment</p>
+          <p>14 days left</p>
+          <a href="https://untalent.org/jobs/sustainability-and-eu-policy-intern">More info</a>
+          <a href="https://untalent.org/link/promo-123">AI Application Assistant</a>
+          <p>After this post, you will find only expired jobs.</p>
+          <h1><a href="https://untalent.org/jobs/old-closed-climate-specialist">Old Closed Climate Specialist</a></h1>
+          <p>Deadline passed</p>
+          <a href="https://untalent.org/jobs/old-closed-climate-specialist">More info</a>
+        </body></html>"""
+
+        untalent_detail = """<html lang="en"><head><title>Sustainability and EU Policy Intern - UNEP</title></head>
+        <body><main>
+          <h1>Sustainability and EU Policy Intern</h1>
+          <p>Location: Brussels, Belgium</p>
+          <p>Duties and Responsibilities: Assist the UNEP Brussels Office on EU environmental policy,
+          CSRD sustainability reporting, circular economy and biodiversity files.</p>
+          <p>Qualifications/special skills: Enrolled in a Master's programme in environmental science
+          or bioengineering; 0 years of experience required; fluent in English and French.</p>
+          <p>Contract: Internship (I-1). How to apply: Apply online before the closing date.</p>
+        </main></body></html>"""
+
+        pages = {
+            "https://eu-careers.europa.eu/node/244/rss_en": Response(
+                url="https://eu-careers.europa.eu/node/244/rss_en",
+                status=200, text=eu_rss, content_type="application/rss+xml",
+            ),
+            "https://careers.un.org/jobfeed?language=en": Response(
+                url="https://careers.un.org/jobfeed?language=en",
+                status=200, text=un_rss, content_type="application/rss+xml",
+            ),
+            "https://untalent.org/jobs/in-environment/contract-all/europe": Response(
+                url="https://untalent.org/jobs/in-environment/contract-all/europe",
+                status=200, text=untalent_listing, content_type="text/html",
+            ),
+            "https://untalent.org/jobs/sustainability-and-eu-policy-intern": Response(
+                url="https://untalent.org/jobs/sustainability-and-eu-policy-intern",
+                status=200, text=untalent_detail, content_type="text/html",
+            ),
+        }
+
+        sources = [
+            Source("institution-EU-eu-careers", "EU Careers", "institution", "EU",
+                   "https://eu-careers.europa.eu", "https://eu-careers.europa.eu/node/244/rss_en",
+                   "en", "public_body", "", "open", "high", 1, "yes", ""),
+            Source("institution-GLOBAL-un-careers", "UN Careers", "institution", "GLOBAL",
+                   "https://careers.un.org", "https://careers.un.org/jobfeed?language=en",
+                   "en", "public_body", "", "open", "high", 1, "yes", ""),
+            Source("institution-EU-untalent-env", "UN Environment Europe", "institution", "EU",
+                   "https://untalent.org/jobs/in-environment/contract-all/europe",
+                   "https://untalent.org/jobs/in-environment/contract-all/europe",
+                   "en", "public_body", "", "open", "high", 1, "yes", ""),
+            Source("company-BE-linkedin-only", "LinkedIn Fallback Co", "company", "BE",
+                   "https://example.be", "https://www.linkedin.com/jobs/search/?keywords=Example",
+                   "en", "services", "sme", "open", "medium", 2, "no", ""),
+        ]
+
+        # registry.select(countries=["BE"]) includes EU + GLOBAL institutions and drops LinkedIn URLs
+        selected_be = reg.select(sources, countries=["BE"])
+        selected_ids = {s.id for s in selected_be}
+        self.assertIn("institution-EU-eu-careers", selected_ids)
+        self.assertIn("institution-GLOBAL-un-careers", selected_ids)
+        self.assertNotIn("company-BE-linkedin-only", selected_ids)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "eu_un.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.get",
+                           side_effect=lambda u: pages.get(u, Response(url=u, status=404, text="", error="404"))):
+                    rep = crawl(selected_be, CORE, store, Path(tmp) / "cache", verbose=False)
+                self.assertEqual(rep.postings, 3)
+                rows = {r["title"]: r for r in store.ranked(include_excluded=True)}
+                eu_row = rows["Project Officer – Climate & Sustainable Energy (FG IV)"]
+                self.assertEqual(eu_row["country"], "BE")
+                self.assertEqual(eu_row["seniority"], "graduate")
+                self.assertIn("CINEA", eu_row["employer"])
+
+                un_row = rows["ASSOCIATE ENVIRONMENTAL AFFAIRS OFFICER (P-2)"]
+                self.assertEqual(un_row["country"], "CH")
+                self.assertEqual(un_row["seniority"], "graduate")
+
+                intern_row = rows["Sustainability and EU Policy Intern"]
+                self.assertEqual(intern_row["country"], "BE")
+                self.assertEqual(intern_row["seniority"], "intern")
+                self.assertNotIn("Old Closed Climate Specialist", rows)
+            finally:
+                store.close()
 
 
 if __name__ == "__main__":

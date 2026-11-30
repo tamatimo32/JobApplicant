@@ -32,6 +32,7 @@ class Page:
     title: str = ""
     h1: str = ""
     h2: str = ""
+    h3: str = ""
     lang: str = ""
     anchors: list[Anchor] = field(default_factory=list)
     text: str = ""
@@ -55,6 +56,8 @@ class _Reader(HTMLParser):
         self._h1_parts: list[str] = []
         self._in_h2 = False
         self._h2_parts: list[str] = []
+        self._in_h3 = False
+        self._h3_parts: list[str] = []
         self._anchor: Anchor | None = None
         self._anchor_lines: list[str] = []
         self._anchor_heading_tag: str = ""
@@ -85,6 +88,9 @@ class _Reader(HTMLParser):
         elif tag == "h2" and not self.page.h2 and self._chrome_depth == 0:
             self._in_h2 = True
             self._h2_parts = []
+        elif tag == "h3" and not self.page.h3 and self._chrome_depth == 0:
+            self._in_h3 = True
+            self._h3_parts = []
         elif tag == "a" and a.get("href"):
             self._anchor = Anchor(href=a["href"], text="")
             self._anchor_lines = []
@@ -131,6 +137,11 @@ class _Reader(HTMLParser):
             h2 = re.sub(r"\s+", " ", "".join(self._h2_parts)).strip()
             if h2 and not self.page.h2:
                 self.page.h2 = h2
+        elif tag == "h3" and self._in_h3:
+            self._in_h3 = False
+            h3 = re.sub(r"\s+", " ", "".join(self._h3_parts)).strip()
+            if h3 and not self.page.h3:
+                self.page.h3 = h3
         elif tag == "a" and self._anchor:
             self._anchor.text = re.sub(r"\s+", " ", self._anchor.text).strip()
             if not self._anchor.heading and self._anchor_lines:
@@ -177,6 +188,8 @@ class _Reader(HTMLParser):
             self._h1_parts.append(data)
         if self._in_h2:
             self._h2_parts.append(data)
+        if self._in_h3:
+            self._h3_parts.append(data)
         if self._anchor is not None:
             self._anchor.text += data
             self._anchor_lines.append(data)

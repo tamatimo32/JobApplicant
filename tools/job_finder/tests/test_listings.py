@@ -67,7 +67,7 @@ class ListingsTest(unittest.TestCase):
         rows = builder.collect()
         builder.assign_ids(rows)
         self.assertEqual(set(listings), {r.id for r in rows})
-        self.assertEqual(len(listings), 994)
+        self.assertEqual(len(listings), 1004)
         out = self.root / "registry.csv"
         with patch.object(builder, "OUT_CSV", out):
             for _ in range(2):

@@ -59,13 +59,19 @@ A("job_board", "BE", "References.be", "https://www.references.be", "", "fr",
   "Francophone commercial board", fit="medium", priority=2)
 A("job_board", "BE", "Jobijoba Belgium", "https://www.jobijoba.be", "", "fr/nl",
   "Aggregator over Belgian boards", fit="medium", priority=3)
-A("job_board", "BE", "JobsinBrussels", "https://jobsinbrussels.com", "", "en/fr/nl",
+A("job_board", "BE", "JobsinBrussels", "https://jobsinbrussels.com",
+  "https://jobsinbrussels.com/jobs", "en/fr/nl",
   "English-first Brussels vacancies, NGOs and EU affairs", fit="high", priority=1,
-  notes="Verified 2026-11-10. Canonical host has no www.")
+  notes="Verified 2026-11-29. Direct /jobs listing path.")
 A("job_board", "BE", "EuroBrussels", "https://www.eurobrussels.com",
   "https://www.eurobrussels.com/jobs/environment", "en",
   "EU institutions, NGOs, think tanks, industry associations; dedicated Environment section",
   fit="high", priority=1, notes="The environment filter removes most of the noise.")
+A("job_board", "BE", "Groene Jobs Belgium", "https://www.groenejobs.be",
+  "https://www.groenejobs.be/jobs/", "nl",
+  "Dedicated Belgian sustainability, circular economy and green engineering job board",
+  fit="high", priority=1,
+  notes="Verified 2026-11-29: robots.txt allows /, SSR /vacature/<slug>/ detail pages.")
 A("job_board", "BE", "Greenjobs.nl (covers Belgium)", "https://greenjobs.nl",
   "https://greenjobs.nl/en/jobs", "nl/en",
   "Sustainable and impact jobs at B Corps, social enterprises and public bodies; "
@@ -81,8 +87,9 @@ A("job_board", "BE", "Jobat.be (public sector filter)", "https://www.jobat.be/fr
 A("job_board", "BE", "Monster Belgium", "https://www.monster.be", "", "fr/nl",
   "General board", fit="low", priority=3)
 A("job_board", "BE", "Nature Jobs (Belgium filter)", "https://www.nature.com/naturecareers",
-  "", "en", "Academic and research posts in environmental science",
-  fit="medium", priority=3, notes="Low volume, high relevance when it appears.")
+  "https://www.nature.com/naturecareers/jobs/belgium/", "en",
+  "Academic and research posts in environmental science",
+  fit="medium", priority=3, notes="Belgium-filtered SSR listing verified 2026-11-29.")
 A("job_board", "BE", "Academic Positions (Belgium)", "https://academicpositions.be", "",
   "en", "PhD, postdoc and university research staff", fit="medium", priority=3)
 A("job_board", "BE", "Euraxess Belgium", "https://www.euraxess.be", "", "en",
@@ -290,26 +297,61 @@ for c, label in [("BE", "Belgium"), ("LU", "Luxembourg")]:
 # =========================================================================== #
 # UN, EU and other international bodies
 # =========================================================================== #
-A("institution", "GLOBAL", "UN Careers", "https://careers.un.org", "", "en/fr",
-  "UN Secretariat and field missions, all duty stations", fit="high", priority=1,
-  notes="Inspira-based.")
-A("institution", "GLOBAL", "UNDP Jobs", "https://jobs.undp.org", "", "en",
-  "UNDP country offices, including climate and environment programmes",
-  fit="high", priority=1)
-A("institution", "GLOBAL", "UNEP", "https://www.unep.org/work-with-us", "", "en",
-  "UN Environment Programme, Nairobi and regional offices", fit="high", priority=1,
+A("institution", "GLOBAL", "UN Careers", "https://careers.un.org",
+  "https://careers.un.org/jobfeed?language=en", "en/fr",
+  "Official UN Secretariat, UNEP, UN-Habitat, UNECE, UNCTAD & DESA RSS feed across all duty stations",
+  fit="high", priority=1,
+  notes="Official Inspira XML RSS 2.0 feed (/jobfeed?language=en); robots.txt allowed.")
+A("institution", "BE", "UN Jobs in Belgium & Brussels (UNTalent)",
+  "https://untalent.org/jobs/in-anything/contract-all/belgium",
+  "https://untalent.org/jobs/in-anything/contract-all/belgium",
+  "en", "Live UN & international organisation vacancies in Brussels and Belgium (UNEP, UNDP, FAO, WFP, UN-Habitat)",
+  fit="high", priority=1,
+  notes="Server-rendered UN aggregator; robots.txt allows /jobs.")
+A("institution", "EU", "UN Environment & Climate Jobs in Europe (UNTalent)",
+  "https://untalent.org/jobs/in-environment/contract-all/europe",
+  "https://untalent.org/jobs/in-environment/contract-all/europe",
+  "en", "Live UN environment, biodiversity & climate roles across Brussels, Geneva, Bonn, Paris, Rome and Vienna",
+  fit="high", priority=1,
+  notes="Server-rendered UN aggregator; filters strictly to active openings.")
+A("institution", "GLOBAL", "UN Environment & Sustainability Internships (UNTalent)",
+  "https://untalent.org/jobs/in-environment/contract-internship/anywhere",
+  "https://untalent.org/jobs/in-environment/contract-internship/anywhere",
+  "en", "All open UN system environment, climate and sustainability internships worldwide",
+  fit="high", priority=1,
+  notes="High-fit entry route (I-1 internships) across UNEP, UNDP, UNFCCC, FAO, UNECE.")
+A("institution", "GLOBAL", "UNDP Jobs", "https://jobs.undp.org",
+  "https://untalent.org/jobs-at-undp/in-anything/contract-all/anywhere", "en",
+  "UNDP country and regional offices, including climate and environment programmes",
+  fit="high", priority=1,
+  notes="jobs.undp.org disallows bots in robots.txt; crawled via robots-compliant UNTalent feed.")
+A("institution", "GLOBAL", "UNEP", "https://www.unep.org/work-with-us",
+  "https://untalent.org/jobs-at-unep/in-environment/contract-all/anywhere", "en",
+  "UN Environment Programme, Nairobi, Geneva, Brussels, Paris and regional offices",
+  fit="high", priority=1,
   notes="The single most on-topic UN body for this degree.")
-A("institution", "GLOBAL", "UNOPS", "https://jobs.unops.org", "", "en",
-  "Project services, infrastructure and procurement", fit="medium", priority=2)
-A("institution", "GLOBAL", "UNICEF", "https://jobs.unicef.org", "", "en",
-  "Programme, data and evaluation roles", fit="medium", priority=3)
-A("institution", "GLOBAL", "WFP", "https://www.wfp.org/careers", "", "en",
+A("institution", "GLOBAL", "UNFCCC (UN Climate Change Secretariat)",
+  "https://unfccc.int", "https://unfccc.int/secretariat/employment/recruitment", "en",
+  "United Nations Climate Change Secretariat vacancies and internships, Bonn",
+  fit="high", priority=1,
+  notes="Official UNFCCC recruitment table.")
+A("institution", "GLOBAL", "UNOPS", "https://jobs.unops.org",
+  "https://untalent.org/jobs-at-unops/in-anything/contract-all/anywhere", "en",
+  "Project services, sustainable infrastructure and procurement", fit="medium", priority=2)
+A("institution", "GLOBAL", "UNICEF", "https://jobs.unicef.org",
+  "https://jobs.unicef.org/jobs/search", "en",
+  "Programme, WASH, climate resilience, data and evaluation roles", fit="medium", priority=3,
+  notes="Server-rendered PageUp search.")
+A("institution", "GLOBAL", "WFP", "https://www.wfp.org/careers",
+  "https://untalent.org/jobs-at-wfp/in-anything/contract-all/anywhere", "en",
   "Food security and climate resilience", fit="medium", priority=3)
-A("institution", "GLOBAL", "FAO", "https://www.fao.org/employment", "", "en",
-  "Food and agriculture, Rome", fit="high", priority=2,
+A("institution", "GLOBAL", "FAO", "https://www.fao.org/employment",
+  "https://untalent.org/jobs-at-fao/in-anything/contract-all/anywhere", "en",
+  "Food and agriculture, Rome and Brussels liaison office", fit="high", priority=2,
   notes="Strong overlap with the agronomy and bioengineering background.")
-A("institution", "GLOBAL", "UN Volunteers", "https://www.unv.org", "", "en/fr",
-  "UN Volunteer assignments, a common entry route", fit="high", priority=2,
+A("institution", "GLOBAL", "UN Volunteers", "https://www.unv.org",
+  "https://untalent.org/jobs/in-environment/contract-volunteer/anywhere", "en/fr",
+  "UN Volunteer environment & climate assignments, a common entry route", fit="high", priority=2,
   notes="Often the realistic first step into the UN system for a recent graduate.")
 A("institution", "GLOBAL", "Green Climate Fund", "https://www.greenclimate.fund/careers",
   "", "en", "Climate finance roles, Songdo", fit="high", priority=2)
@@ -319,9 +361,31 @@ A("institution", "GLOBAL", "World Bank Group careers",
 A("institution", "GLOBAL", "IFC", "https://www.ifc.org/en/careers", "", "en",
   "Private-sector climate finance", fit="medium", priority=3)
 A("institution", "EU", "EU Careers", "https://eu-careers.europa.eu",
-  "https://eu-careers.europa.eu/jobs_en", "en/fr",
-  "Vacancies across all EU institutions and agencies", fit="high", priority=1,
-  notes="The /en/home path 404s; the homepage is /index_en.")
+  "https://eu-careers.europa.eu/node/244/rss_en", "en/fr",
+  "Official RSS feed of all open vacancies across EU institutions, agencies & bodies (AD, AST, FG IV, trainees)",
+  fit="high", priority=1,
+  notes="Official EPSO RSS 2.0 feed (/node/244/rss_en) with summaries, institutions, grades and cities.")
+A("institution", "EU", "EU Careers (open vacancies portal)",
+  "https://eu-careers.europa.eu/jobs_en", "https://eu-careers.europa.eu/jobs_en", "en/fr",
+  "HTML open-vacancies board across European Commission, Parliament, Council and EU agencies",
+  fit="high", priority=1)
+A("institution", "EU", "EuroBrussels - EU Institutions",
+  "https://www.eurobrussels.com/jobs/eu_institutions",
+  "https://www.eurobrussels.com/jobs/eu_institutions", "en",
+  "Curated EU institution, EU agency (ACER, CINEA, EEA, EIB, EIT) and European body vacancies",
+  fit="high", priority=1)
+A("institution", "EU", "Council of the European Union", "https://www.consilium.europa.eu",
+  "https://www.consilium.europa.eu/en/general-secretariat/careers/vacancies/", "en/fr",
+  "General Secretariat of the Council temporary/contract agent vacancies in Brussels",
+  fit="high", priority=2)
+A("institution", "EU", "European Committee of the Regions (CoR)", "https://www.cor.europa.eu",
+  "https://www.cor.europa.eu/en/about/work-us/jobs", "en/fr",
+  "EU assembly of regional and local representatives in Brussels (FG I–IV & AD posts)",
+  fit="medium", priority=2)
+A("institution", "EU", "European External Action Service (EEAS)", "https://www.eeas.europa.eu",
+  "https://www.eeas.europa.eu/filter-page/vacancies_en?f%5B0%5D=vacancy_site%3AEEAS", "en/fr",
+  "EU diplomatic service HQ (Brussels) and delegation vacancies",
+  fit="medium", priority=2)
 A("institution", "EU", "EPSO (competitions and CAST)", "https://selection.eu-careers.europa.eu",
   "https://selection.eu-careers.europa.eu/en", "en/fr",
   "Permanent-official competitions and the always-open contract-agent register",
@@ -331,14 +395,18 @@ A("institution", "EU", "European Commission traineeships (Blue Book)",
   "https://traineeships.ec.europa.eu", "", "en/fr",
   "Five-month paid traineeships in the Commission", access="login_required",
   fit="high", priority=1, notes="Two intakes a year; a realistic route into the institutions.")
-A("institution", "EU", "European Environment Agency", "https://www.eea.europa.eu", "",
-  "en", "Environment agency of the EU, Copenhagen", fit="high", priority=2,
-  notes="Recruits through EPSO and its own temporary-agent calls.")
+A("institution", "EU", "European Environment Agency", "https://www.eea.europa.eu",
+  "https://www.eea.europa.eu/en/about/careers/vacancies",
+  "en", "Environment agency of the EU, Copenhagen (FG IV & AD climate/biodiversity/sustainability experts)",
+  fit="high", priority=1,
+  notes="Updated from dead jobs.eea.europa.eu subdomain to live /en/about/careers/vacancies.")
 A("institution", "EU", "European Investment Bank careers",
   "https://www.eib.org/en/about/careers", "", "en",
   "Climate and environment lending, Luxembourg", fit="high", priority=2)
-A("institution", "EU", "European Parliament traineeships", "https://www.europarl.europa.eu/committees/en/traineeships",
-  "", "en/fr", "Schuman and other internal traineeships", fit="medium", priority=3)
+A("institution", "EU", "European Parliament traineeships",
+  "https://ep-stages.gestmax.eu", "https://ep-stages.gestmax.eu/search",
+  "en/fr", "Schuman traineeships at the European Parliament (Brussels & Luxembourg; May & October windows)",
+  fit="high", priority=2)
 A("institution", "EU", "EUIPO", "https://euipo.europa.eu/ohimportal/en/jobs", "", "en",
   "EU Intellectual Property Office, Alicante", fit="low", priority=3)
 A("institution", "BE", "NATO", "https://www.nato.int/cps/en/natohq/careers.htm", "",
@@ -370,9 +438,9 @@ A("aggregator", "GLOBAL", "Glassdoor", "https://www.glassdoor.com/Job/index.htm"
 # =========================================================================== #
 A("remote", "GLOBAL", "We Work Remotely", "https://weworkremotely.com", "", "en",
   "Remote roles worldwide, strong on tech and ops", fit="medium", priority=2)
-A("remote", "GLOBAL", "Remote OK", "https://remoteok.com", "", "en",
+A("remote", "GLOBAL", "Remote OK", "https://remoteok.com", "https://remoteok.com/api", "en",
   "Remote roles, aggregated", fit="medium", priority=2,
-  notes="Publishes a public JSON feed; check terms before relying on it.")
+  notes="Publishes a public JSON feed at /api.")
 A("remote", "GLOBAL", "Remotive", "https://remotive.com", "", "en",
   "Remote roles with a documented free API", access="api", fit="medium", priority=1,
   notes="Easiest source in the file to wire in.")

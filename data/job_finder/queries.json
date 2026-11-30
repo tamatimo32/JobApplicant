@@ -55,6 +55,83 @@
       "sector": "public_body",
       "why": "the board's own junior filter, which cuts the senior noise",
       "source_id": "eurobrussels-early-career"
+    },
+    {
+      "id": "eurobrussels-eu-institutions",
+      "board": "EuroBrussels",
+      "label": "EU Institutions & Agencies",
+      "url": "https://www.eurobrussels.com/jobs/eu_institutions",
+      "country": "EU",
+      "language": "en",
+      "sector": "public_body",
+      "why": "curated European Commission, Parliament, EIB, ACER, CINEA and EEA vacancies",
+      "source_id": "institution-EU-eurobrussels-eu-institutions"
+    },
+    {
+      "id": "eu-careers-all",
+      "board": "EU Careers",
+      "label": "Official EU Institutions & Agencies RSS",
+      "url": "https://eu-careers.europa.eu/node/244/rss_en",
+      "country": "EU",
+      "language": "en",
+      "sector": "public_body",
+      "why": "official EPSO feed covering all open AD, AST, FG IV and trainee calls across EU bodies",
+      "source_id": "institution-EU-eu-careers"
+    },
+    {
+      "id": "eu-council-brussels",
+      "board": "EU Council",
+      "label": "Council of the European Union (Brussels)",
+      "url": "https://www.consilium.europa.eu/en/general-secretariat/careers/vacancies/",
+      "country": "BE",
+      "language": "en",
+      "sector": "public_body",
+      "why": "direct Brussels temporary and contract agent notices at the General Secretariat",
+      "source_id": "institution-EU-council-of-the-european-union"
+    },
+    {
+      "id": "un-careers-feed",
+      "board": "UN Careers",
+      "label": "Official UN Secretariat & UNEP RSS",
+      "url": "https://careers.un.org/jobfeed?language=en",
+      "country": "GLOBAL",
+      "language": "en",
+      "sector": "public_body",
+      "why": "official Inspira XML feed for UN Secretariat, UNEP, UN-Habitat, UNECE, UNCTAD and DESA",
+      "source_id": "institution-GLOBAL-un-careers"
+    },
+    {
+      "id": "un-belgium",
+      "board": "UNTalent",
+      "label": "UN & IO Jobs in Belgium / Brussels",
+      "url": "https://untalent.org/jobs/in-anything/contract-all/belgium",
+      "country": "BE",
+      "language": "en",
+      "sector": "public_body",
+      "why": "all live UN & international organisation vacancies based in Brussels and Belgium",
+      "source_id": "institution-BE-un-jobs-in-belgium-brussels-untalent"
+    },
+    {
+      "id": "un-environment-europe",
+      "board": "UNTalent",
+      "label": "UN Environment & Climate Jobs in Europe",
+      "url": "https://untalent.org/jobs/in-environment/contract-all/europe",
+      "country": "EU",
+      "language": "en",
+      "sector": "public_body",
+      "why": "active UN environment & climate vacancies across Brussels, Geneva, Bonn, Paris, Rome and Vienna",
+      "source_id": "institution-EU-un-environment-climate-jobs-in-europe-untalent"
+    },
+    {
+      "id": "un-environment-internships",
+      "board": "UNTalent",
+      "label": "UN Environment & Sustainability Internships",
+      "url": "https://untalent.org/jobs/in-environment/contract-internship/anywhere",
+      "country": "GLOBAL",
+      "language": "en",
+      "sector": "public_body",
+      "why": "entry-level I-1 internships across UNEP, UNDP, UNFCCC, FAO and UNECE",
+      "source_id": "institution-GLOBAL-un-environment-sustainability-internships-untalent"
     }
   ]
 }

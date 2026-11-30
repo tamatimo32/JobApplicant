@@ -14,11 +14,20 @@ from . import html as H
 from .adapters import (Context, _country_code, extract_postings, find_careers_url)
 from .ats import (
     crawl_eightfold_pcsx,
+    crawl_json_job_api,
     crawl_rmk_xml_feed,
+    crawl_vacancy_sitemap,
     detect_eightfold_pcsx,
+    detect_json_job_api,
     is_successfactors_rmk,
+    is_xml_vacancy_sitemap,
 )
-from .content import evaluate_job_page, is_error_page_url, is_header_or_hub_title
+from .content import (
+    _norm_url,
+    evaluate_job_page,
+    is_error_page_url,
+    is_header_or_hub_title,
+)
 from .fetch import Fetcher
 from .model import Keyword, Posting, Source, fold
 from .score import KeywordIndex, score
@@ -54,11 +63,15 @@ def fingerprint(title: str, employer: str, country: str) -> str:
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
 
 
-def _candidate_priority(p: Posting, index: KeywordIndex) -> tuple[int, int]:
-    """Open links whose titles already hint at relevant work first."""
+def _candidate_priority(p: Posting, index: KeywordIndex) -> tuple[int, int, int, int]:
+    """Open links whose titles/metadata already hint at target roles first."""
     hits = index.match(p)
     max_w = max((kw.weight for kw, _ in hits), default=0)
-    return (-max_w, -len(hits))
+    geo_rank = 0 if p.country in C.COUNTRY_POINTS else (1 if p.country in {"EU", "GLOBAL"} else 2)
+    sen_rank = 0 if p.seniority.level in {"graduate", "intern"} else (
+        1 if p.seniority.level in {"mid", "unspecified", ""} else 2
+    )
+    return (-max_w, -len(hits), geo_rank, sen_rank)
 
 
 def _verify_and_enrich_postings(
@@ -76,14 +89,17 @@ def _verify_and_enrich_postings(
     """Open candidate job links, verify job-posting content, and extract text.
 
     Returns ``(verified_postings, rejected_count)``. Postings that already hold
-    verified full descriptions (``single`` or rich ``jsonld``) pass through
-    without a redundant HTTP request; link-scraped candidates must open cleanly
-    and match real job-posting structure on the destination page.
+    verified full descriptions (``single``, structured APIs/RSS, or rich
+    ``jsonld``) pass through without a redundant HTTP request; link-scraped
+    candidates must open cleanly and match real job-posting structure on the
+    destination page.
     """
     if not postings:
         return [], 0
 
-    ordered = sorted(postings, key=lambda p: _candidate_priority(p, index))
+    ordered = sorted(postings, key=lambda p: _candidate_priority(p, index))[
+        : C.MAX_POSTINGS_PER_SOURCE
+    ]
     verified: list[Posting] = []
     rejected = 0
     detail_fetches = 0
@@ -93,15 +109,18 @@ def _verify_and_enrich_postings(
             rejected += 1
             continue
 
-        # Already verified on the fetched page itself
-        if adapter == "single":
+        # Already verified on the fetched page / structured feed itself
+        if p.verified or adapter == "single":
+            p.verified = True
             verified.append(p)
             continue
         if adapter == "jsonld" and len((p.description or "").strip()) >= 200:
+            p.verified = True
             verified.append(p)
             continue
         if not p.url or p.url == listing_url:
             if len((p.description or "").strip()) >= 200:
+                p.verified = True
                 verified.append(p)
             else:
                 rejected += 1
@@ -145,8 +164,14 @@ def _verify_and_enrich_postings(
             p.employer = verdict.employer
         if verdict.location and not p.location:
             p.location = verdict.location
-        if verdict.location and (not p.country or not source.country):
-            p.country = _country_code(verdict.location) or p.country
+        # Always trust a concrete country resolved from the posting's own
+        # location over the board/company fallback country (prevents US/PT/IN
+        # roles on global boards from inheriting BE).
+        resolved_loc = verdict.location or p.location
+        if resolved_loc:
+            detected_cc = _country_code(resolved_loc)
+            if detected_cc:
+                p.country = detected_cc
         if verdict.language:
             p.language = verdict.language
         if verdict.salary and not p.salary:
@@ -154,6 +179,7 @@ def _verify_and_enrich_postings(
         p.posted = p.posted or verdict.posted
         p.deadline = p.deadline or verdict.deadline
         p.seniority = detect(p.title, p.description)
+        p.verified = True
         verified.append(p)
 
     return verified, rejected
@@ -168,11 +194,66 @@ def _extract_and_verify_page(
     index: KeywordIndex,
     report: RunReport,
     max_details: int,
+    seed_url: str = "",
 ) -> tuple[list[Posting], str, int]:
-    """Extract and verify postings from one fetched page (HTML or ATS shell)."""
+    """Extract and verify postings from one fetched page (HTML, XML, or JSON API)."""
     if not snapshot_mode and is_error_page_url(ctx.base_url):
+        # Even if a stale SAP SuccessFactors RMK /go/... path redirected to
+        # /errorpage/, the host's /sitemal.xml feed is often still live.
+        if is_successfactors_rmk(ctx.base_url, body_text, seed_url=seed_url):
+            rmk_candidates, rmk_reqs = crawl_rmk_xml_feed(
+                seed_url or ctx.base_url,
+                source=ctx.source,
+                language_hint=ctx.language,
+                today=ctx.today,
+                fetcher=fetcher,
+                priority_fn=lambda p: _candidate_priority(p, index),
+            )
+            report.fetched += rmk_reqs
+            if rmk_candidates:
+                rmk_verified, rmk_rej = _verify_and_enrich_postings(
+                    rmk_candidates, "sitemal-xml", ctx.base_url, ctx.source,
+                    fetcher, index, ctx.today, report, max_details=max_details,
+                )
+                return rmk_verified, "sitemal-xml", rmk_rej
         return [], "error-page", 0
 
+    # 1. Public JSON career APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive, RemoteOK)
+    if not snapshot_mode:
+        json_api = detect_json_job_api(ctx.base_url, body_text)
+        if json_api is not None:
+            api_posts, api_reqs = crawl_json_job_api(
+                json_api,
+                initial_url=ctx.base_url,
+                initial_text=body_text,
+                source=ctx.source,
+                language_hint=ctx.language,
+                today=ctx.today,
+                fetcher=fetcher,
+                priority_fn=lambda p: _candidate_priority(p, index),
+                country_resolver=_country_code,
+            )
+            report.fetched += api_reqs
+            if api_posts:
+                return api_posts, f"{json_api['kind']}-api", 0
+
+    # 2. XML Vacancy Sitemap (<urlset><url><loc>...</loc></url></urlset>)
+    if not snapshot_mode and is_xml_vacancy_sitemap(ctx.base_url, body_text):
+        sm_candidates = crawl_vacancy_sitemap(
+            body_text,
+            source=ctx.source,
+            language_hint=ctx.language,
+            today=ctx.today,
+            priority_fn=lambda p: _candidate_priority(p, index),
+        )
+        if sm_candidates:
+            sm_verified, sm_rej = _verify_and_enrich_postings(
+                sm_candidates, "vacancy-sitemap", ctx.base_url, ctx.source,
+                fetcher, index, ctx.today, report, max_details=max_details,
+            )
+            return sm_verified, "vacancy-sitemap", sm_rej
+
+    # 3. Standard RSS/Atom, JSON-LD, EU/UN, or HTML link adapters
     postings, adapter = extract_postings(body_text, ctx)
     rejected_details = 0
     if postings and not snapshot_mode:
@@ -180,7 +261,10 @@ def _extract_and_verify_page(
             postings, adapter, ctx.base_url, ctx.source, fetcher, index,
             ctx.today, report, max_details=max_details,
         )
+    elif postings and snapshot_mode:
+        postings = postings[: C.MAX_POSTINGS_PER_SOURCE]
 
+    # 4. Eightfold AI PCSX fallback
     if not postings and not snapshot_mode:
         pcsx = detect_eightfold_pcsx(ctx.base_url, body_text)
         if pcsx is not None:
@@ -199,13 +283,17 @@ def _extract_and_verify_page(
                 return ef_postings, "eightfold", rejected_details
             adapter = "eightfold"
 
-    if not postings and not snapshot_mode and is_successfactors_rmk(ctx.base_url, body_text):
+    # 5. SAP SuccessFactors RMK /sitemal.xml fallback
+    if not postings and not snapshot_mode and is_successfactors_rmk(
+        ctx.base_url, body_text, seed_url=seed_url
+    ):
         rmk_candidates, rmk_reqs = crawl_rmk_xml_feed(
-            ctx.base_url,
+            seed_url or ctx.base_url,
             source=ctx.source,
             language_hint=ctx.language,
             today=ctx.today,
             fetcher=fetcher,
+            priority_fn=lambda p: _candidate_priority(p, index),
         )
         report.fetched += rmk_reqs
         if rmk_candidates:
@@ -230,10 +318,19 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
     index = KeywordIndex(keywords)
     today = date.today()
     seen: set[str] = set()
+    seen_targets: set[str] = set()
 
     for i, source in enumerate(sources[:limit] if limit else sources, 1):
         started = time.time()
         url = source.target
+        norm_target = _norm_url(url) if url and not snapshot_dir else ""
+        if norm_target and norm_target in seen_targets:
+            if verbose:
+                print(f"[{i}/{len(sources)}] {source.name}  {url}\n"
+                      f"        (skipped duplicate target URL)")
+            continue
+        if norm_target:
+            seen_targets.add(norm_target)
         if verbose:
             print(f"[{i}/{len(sources)}] {source.name}  {url}")
         snapshot = None
@@ -281,14 +378,21 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
         postings, adapter, rejected_details = _extract_and_verify_page(
             resp.text, ctx, snapshot_mode=(snapshot is not None),
             fetcher=fetcher, index=index, report=report,
-            max_details=max_details,
+            max_details=max_details, seed_url=url,
         )
 
         # A registry row with no listing_url (or a splash /careers page whose
         # links turned out not to be postings) points at a hub rather than
         # vacancies. Follow the careers/openings link and verify those too.
         followed = ""
-        if not postings and not snapshot and not is_error_page_url(ctx.base_url):
+        raw_head = (initial_resp.text or "").lstrip()[:80].lower()
+        is_machine_payload = raw_head.startswith(("{", "[", "<?xml", "<rss", "<feed"))
+        if (
+            not postings
+            and not snapshot
+            and not is_machine_payload
+            and not is_error_page_url(ctx.base_url)
+        ):
             page = H.parse(initial_resp.text) if initial_resp.ok else None
             careers = find_careers_url(page, ctx.base_url) if page else ""
             if careers and careers != url:
@@ -303,7 +407,7 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
                     postings, adapter, rej2 = _extract_and_verify_page(
                         resp2.text, ctx2, snapshot_mode=False,
                         fetcher=fetcher, index=index, report=report,
-                        max_details=max_details,
+                        max_details=max_details, seed_url=careers,
                     )
                     resp = resp2
                     rejected_details += rej2

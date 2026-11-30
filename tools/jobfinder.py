@@ -38,11 +38,32 @@ DEFAULT_QUERIES = ROOT / "data" / "job_finder" / "queries.json"
 DEMO_DIR = ROOT / "data" / "job_finder" / "demo"
 
 
+def _csv_inputs_mtime() -> float:
+    candidates = [ROOT / "data" / "job_finder" / "listings.csv"]
+    src_dir = ROOT / "data" / "job_sources"
+    if src_dir.exists():
+        candidates.extend(src_dir.glob("*.py"))
+    return max((c.stat().st_mtime for c in candidates if c.exists()), default=0.0)
+
+
 def _csv(path: str | None) -> Path:
-    p = Path(path).expanduser() if path else DEFAULT_CSV
-    if not p.exists():
-        sys.exit(f"registry not found: {p}\n"
-                 "Build it first: python3 tools/build_job_sources_csv.py")
+    if path:
+        p = Path(path).expanduser()
+        if not p.exists():
+            sys.exit(f"registry not found: {p}\n"
+                     "Build it first: python3 tools/build_job_sources_csv.py")
+        return p
+
+    p = DEFAULT_CSV
+    needs_rebuild = (not p.exists()) or (p.stat().st_mtime < _csv_inputs_mtime())
+    if needs_rebuild:
+        try:
+            import build_job_sources_csv as builder
+            builder.main()
+        except Exception as exc:                              # noqa: BLE001
+            if not p.exists():
+                sys.exit(f"registry not found and auto-rebuild failed ({exc}): {p}\n"
+                         "Build it first: python3 tools/build_job_sources_csv.py")
     return p
 
 
