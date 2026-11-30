@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from . import config as C
 from .model import Keyword, Source
 
 REQUIRED = ("id", "category", "country", "name", "url", "access")
@@ -93,16 +94,46 @@ def _keyword(row: dict) -> Keyword | None:
 # query selection: "a run" is a subset of the registry
 # --------------------------------------------------------------------------- #
 
+def _is_tos_restricted_url(url: str) -> bool:
+    low = (url or "").lower()
+    return any(blocked in low for blocked in C.NEVER_FETCH)
+
+
 def select(sources: list[Source], *, countries: list[str] | None = None,
            categories: list[str] | None = None, priorities: list[int] | None = None,
            names: list[str] | None = None, max_countries: list[str] | None = None,
            include_restricted: bool = False) -> list[Source]:
+    wanted_countries: set[str] | None = None
+    if countries:
+        wanted_countries = {c.strip().upper() for c in countries if c.strip()}
+        # 'UN' is a convenient CLI alias for international organisations ('GLOBAL').
+        if "UN" in wanted_countries:
+            wanted_countries.add("GLOBAL")
+        # Brussels (BE) and Luxembourg (LU) host the main EU institutions & agencies.
+        if wanted_countries & {"BE", "LU"}:
+            wanted_countries.add("EU")
+
+    include_global_institutions = bool(
+        wanted_countries and (wanted_countries & {"BE", "LU", "CH", "EU", "GLOBAL", "UN"})
+    )
+
     out = []
     for s in sources:
-        if not include_restricted and s.access in {"tos_restricted", "login_required"}:
-            continue
-        if countries and s.country not in countries and s.category != "remote":
-            continue
+        if not include_restricted:
+            if s.access in {"tos_restricted", "login_required"}:
+                continue
+            if _is_tos_restricted_url(s.target):
+                continue
+        if wanted_countries is not None:
+            in_country = s.country in wanted_countries
+            is_remote = s.category == "remote"
+            is_global_inst = (
+                include_global_institutions
+                and s.category == "institution"
+                and s.country in {"GLOBAL", "EU", ""}
+            )
+            if not (in_country or is_remote or is_global_inst):
+                continue
         if categories and s.category not in categories:
             continue
         if priorities and s.priority not in priorities:

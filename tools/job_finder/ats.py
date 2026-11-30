@@ -48,14 +48,16 @@ _COUNTRY_NAMES = {
 }
 
 _COUNTRY_MATCH_TOKENS = {
-    "BE": ("belgium", "belgique", "belgie", "belgien", ", be,", ", be"),
+    "BE": ("belgium", "belgique", "belgie", "belgien", "brussels", "bruxelles", "brussel",
+           "antwerp", "antwerpen", "gent", "ghent", "leuven", "liege", "mechelen", ", be,", ", be"),
     "LU": ("luxembourg", "luxemburg", ", lu,", ", lu"),
-    "CH": ("switzerland", "suisse", "schweiz", "svizzera", ", ch,", ", ch"),
-    "AU": ("australia", ", au,", ", au"),
-    "NZ": ("new zealand", ", nz,", ", nz"),
+    "CH": ("switzerland", "suisse", "schweiz", "svizzera", "geneva", "geneve", "zurich", ", ch,", ", ch"),
+    "AU": ("australia", "sydney", "melbourne", "brisbane", "perth", ", au,", ", au"),
+    "NZ": ("new zealand", "auckland", "wellington", ", nz,", ", nz"),
     "AE": ("united arab emirates", "uae", "dubai", "abu dhabi", ", ae,", ", ae"),
 }
 
+_ISO2_LOCATION_RE = re.compile(r"^(?:[a-z\s.-]+,\s*)?([a-z]{2})(?:\s*,\s*[a-z0-9 -]+)?$", re.I)
 _PCSX_DOMAIN_RE = re.compile(r'"domain"\s*:\s*"([a-z0-9.-]+\.[a-z]{2,})"', re.I)
 _RMK_GO_PATH_RE = re.compile(r"^(?:/([a-z0-9_-]+))?/go/[^/?#]+/\d+", re.I)
 _RMK_JOB_ID_RE = re.compile(r"/(\d{5,})/?(?:\?|$)")
@@ -65,19 +67,27 @@ def _location_matches_country(location: str, country_code: str) -> bool:
     code = (country_code or "").strip().upper()
     if not code or code not in _COUNTRY_MATCH_TOKENS or not location.strip():
         return True
-    floc = " " + fold(location) + " "
-    raw_low = location.lower()
+    raw_strip = location.strip()
+    if raw_strip.upper() == code:
+        return True
+    floc = " " + fold(raw_strip) + " "
+    raw_low = raw_strip.lower()
+    # Reject explicit two-letter ISO code of a different country ("Berlin, DE, 10557" or "DE")
+    if re.fullmatch(r"[A-Za-z]{2}", raw_strip) and raw_strip.upper() != code:
+        return False
+    m_iso = re.search(r"(?:^|,|\()\s*([a-z]{2})\s*(?:,|\)|$)", raw_low)
+    if m_iso:
+        iso = m_iso.group(1).upper()
+        if iso == code:
+            return True
+        if iso not in {"UK", "EU"}:
+            return False
     for tok in _COUNTRY_MATCH_TOKENS[code]:
         if tok.startswith(","):
             if tok in raw_low or raw_low.endswith(tok.rstrip(",")):
                 return True
         elif f" {tok} " in floc:
             return True
-    # If location explicitly mentions another known country code (", de," etc.), reject
-    if re.search(r",\s*[a-z]{2}\s*(?:,|$)", raw_low):
-        m = re.search(r",\s*([a-z]{2})\s*(?:,|$)", raw_low)
-        if m and m.group(1).upper() != code:
-            return False
     for other_code, toks in _COUNTRY_MATCH_TOKENS.items():
         if other_code == code:
             continue
@@ -320,15 +330,29 @@ def crawl_eightfold_pcsx(
 # SAP SuccessFactors Recruiting Marketing (RMK) XML feed
 # --------------------------------------------------------------------------- #
 
-def is_successfactors_rmk(url: str, body_text: str = "") -> bool:
+def is_successfactors_rmk(url: str, body_text: str = "", seed_url: str = "") -> bool:
     """True when *url* / *body_text* is an SAP SuccessFactors RMK career site."""
-    if not url or is_error_page_url(url):
+    if not url:
         return False
     low = (body_text or "").lower()
-    if "rmkcdn.successfactors.com" in low or "j2w.search" in low:
+    if (
+        "rmkcdn.successfactors." in low
+        or "j2w.search" in low
+        or "j2w.core" in low
+        or "/talentcommunity/subscribe" in low
+        or ("createalert" in low and "locale=" in low)
+    ):
         return True
-    sp = up.urlsplit(url)
-    return bool(_RMK_GO_PATH_RE.search(sp.path or ""))
+    for candidate in (url, seed_url):
+        if not candidate:
+            continue
+        sp = up.urlsplit(candidate)
+        if _RMK_GO_PATH_RE.search(sp.path or ""):
+            return True
+        if "/content/" in (sp.path or "").lower() and "locale=" in (sp.query or "").lower():
+            if sp.netloc.lower().startswith(("jobs.", "careers.", "ema-careers.")):
+                return True
+    return False
 
 
 def crawl_rmk_xml_feed(
@@ -338,6 +362,7 @@ def crawl_rmk_xml_feed(
     language_hint: str,
     today: date,
     fetcher: Fetcher,
+    priority_fn: Optional[Callable[[Posting], tuple]] = None,
 ) -> tuple[list[Posting], int]:
     """Read ``/sitemal.xml`` on an RMK career host and return candidate postings.
 
@@ -349,6 +374,8 @@ def crawl_rmk_xml_feed(
     origin = f"{sp.scheme}://{sp.netloc}"
     m_brand = _RMK_GO_PATH_RE.search(sp.path or "")
     brand_prefix = f"/{m_brand.group(1).lower()}/" if (m_brand and m_brand.group(1)) else ""
+    qs = up.parse_qs(sp.query)
+    q_filter = fold((qs.get("q") or [""])[0]).strip()
 
     feed_resp = fetcher.get(f"{origin}/sitemal.xml")
     requests_made = 0
@@ -377,6 +404,7 @@ def crawl_rmk_xml_feed(
         raw_title = fields.get("title", "")
         loc = fields.get("location", "")
         raw_date = fields.get("date", "")
+        company_field = fields.get("company", "")
         if not job_url.startswith("http") or is_error_page_url(job_url):
             continue
 
@@ -388,6 +416,9 @@ def crawl_rmk_xml_feed(
 
         title = clean_title(raw_title, source.name)
         if not title or is_header_or_hub_title(title, source.name):
+            continue
+        ftitle = fold(title)
+        if "spontane" in ftitle or "spontaneous" in ftitle:
             continue
 
         m_id = _RMK_JOB_ID_RE.search(job_url)
@@ -404,6 +435,7 @@ def crawl_rmk_xml_feed(
             source_id=source.id,
             source_name=source.name,
             adapter="sitemal-xml",
+            description=company_field,
         )
         p.seniority = detect(p.title)
 
@@ -411,13 +443,360 @@ def crawl_rmk_xml_feed(
             by_req_id[dedup_key] = p
             ordered_keys.append(dedup_key)
         else:
-            # Prefer English or matching language hint when multiple locales share an ID
             existing = by_req_id[dedup_key]
             pref_locale = f"locale={language_hint}" if language_hint else "locale=en"
             if pref_locale in job_url.lower() and pref_locale not in existing.url.lower():
                 by_req_id[dedup_key] = p
 
-        if len(ordered_keys) >= C.MAX_POSTINGS_PER_SOURCE * 2:
-            break
+    all_posts = [by_req_id[k] for k in ordered_keys]
+    if q_filter:
+        q_matched = [
+            p for p in all_posts
+            if q_filter in fold(f"{p.title} {p.url} {p.description}")
+        ]
+        if q_matched:
+            all_posts = q_matched
+    for p in all_posts:
+        p.description = ""
+    if priority_fn is not None:
+        all_posts.sort(key=priority_fn)
+    return all_posts[: C.MAX_POSTINGS_PER_SOURCE], requests_made
 
-    return [by_req_id[k] for k in ordered_keys[: C.MAX_POSTINGS_PER_SOURCE]], requests_made
+
+# --------------------------------------------------------------------------- #
+# XML Vacancy Sitemap (<urlset><url><loc>...</loc></url></urlset>)
+# --------------------------------------------------------------------------- #
+
+_SITEMAP_NON_JOB_TAIL = {
+    "vacatures", "vacancies", "jobs", "careers", "emplois", "offres-emploi",
+    "werken-bij", "join-us", "spontane-sollicitatie", "open-application",
+}
+
+
+def is_xml_vacancy_sitemap(url: str, body_text: str = "") -> bool:
+    head = (body_text or "").lstrip()[:600].lower()
+    if "<urlset" not in head:
+        return False
+    sp = up.urlsplit(url or "")
+    path_low = (sp.path or "").lower()
+    return any(k in path_low for k in ("vacanc", "vacatur", "job", "career", "emploi")) or (
+        "/vacatures/" in (body_text or "")[:4000].lower()
+        or "/jobs/" in (body_text or "")[:4000].lower()
+        or "/vacancies/" in (body_text or "")[:4000].lower()
+    )
+
+
+def crawl_vacancy_sitemap(
+    xml_text: str,
+    *,
+    source: Source,
+    language_hint: str,
+    today: date,
+    priority_fn: Optional[Callable[[Posting], tuple]] = None,
+) -> list[Posting]:
+    """Extract candidate Posting stubs from an XML <urlset> vacancy sitemap."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+
+    out: list[Posting] = []
+    seen: set[str] = set()
+    for url_el in root.iter():
+        if url_el.tag.rsplit("}", 1)[-1].lower() != "url":
+            continue
+        loc_url = ""
+        lastmod = ""
+        for child in url_el:
+            ctag = child.tag.rsplit("}", 1)[-1].lower()
+            if ctag == "loc":
+                loc_url = (child.text or "").strip()
+            elif ctag == "lastmod":
+                lastmod = (child.text or "").strip()
+        if not loc_url.startswith("http") or loc_url in seen or is_error_page_url(loc_url):
+            continue
+        segs = [s for s in up.urlsplit(loc_url).path.split("/") if s]
+        if not segs:
+            continue
+        tail = up.unquote(segs[-1])
+        tail = re.sub(r"\.[a-z0-9]{2,5}$", "", tail, flags=re.I)
+        if tail.lower() in _SITEMAP_NON_JOB_TAIL or len(tail) < 4:
+            continue
+        slug_words = [w for w in re.split(r"[-_]+", tail) if w and not w.isdigit()]
+        if not slug_words:
+            continue
+        title = clean_title(" ".join(slug_words).title(), source.name)
+        if not title or is_header_or_hub_title(title, source.name):
+            continue
+        if "spontane" in fold(title) or "spontaneous" in fold(title):
+            continue
+        seen.add(loc_url)
+        p = Posting(
+            url=loc_url,
+            title=title,
+            raw_title=tail,
+            employer=source.name,
+            country=source.country,
+            language=language_hint,
+            posted=parse_date(lastmod[:10], today) if lastmod else None,
+            source_id=source.id,
+            source_name=source.name,
+            adapter="vacancy-sitemap",
+        )
+        p.seniority = detect(p.title)
+        out.append(p)
+
+    if priority_fn is not None:
+        out.sort(key=priority_fn)
+    return out[: C.MAX_POSTINGS_PER_SOURCE]
+
+
+# --------------------------------------------------------------------------- #
+# Public JSON Job Board APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive, RemoteOK)
+# --------------------------------------------------------------------------- #
+
+_GH_BOARD_PATH_RE = re.compile(r"^/(?:v1/boards/)?([a-z0-9_-]+)(?:/jobs)?/?$", re.I)
+
+
+def detect_json_job_api(url: str, body_text: str = "") -> Optional[dict[str, str]]:
+    """Detect structured JSON job endpoints or pages backed by one."""
+    if not url or is_error_page_url(url):
+        return None
+    sp = up.urlsplit(url)
+    host = sp.netloc.lower()
+    path = sp.path or "/"
+    low_body = (body_text or "").lower()
+    origin = f"{sp.scheme}://{sp.netloc}"
+
+    if "remotive.com" in host and "/api/" in path.lower():
+        return {"kind": "remotive", "api_url": url}
+    if "remoteok.com" in host and path.rstrip("/").lower() == "/api":
+        return {"kind": "remoteok", "api_url": url}
+    if "greenhouse.io" in host:
+        m = _GH_BOARD_PATH_RE.match(path)
+        if m:
+            slug = m.group(1)
+            return {
+                "kind": "greenhouse",
+                "api_url": f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true",
+            }
+    if path.rstrip("/").lower() == "/api/offers" or "recruitee.com" in host or "recruitee" in low_body[:8000]:
+        return {"kind": "recruitee", "api_url": f"{origin}/api/offers/", "origin": origin}
+    if path.rstrip("/").lower() == "/api/jobs" or "jibeapply.com" in low_body or '"jibe"' in low_body:
+        api_url = url if path.rstrip("/").lower() == "/api/jobs" else f"{origin}/api/jobs?page=1"
+        return {"kind": "jibe", "api_url": api_url, "origin": origin}
+    return None
+
+
+def crawl_json_job_api(
+    info: dict[str, str],
+    *,
+    initial_url: str,
+    initial_text: str,
+    source: Source,
+    language_hint: str,
+    today: date,
+    fetcher: Fetcher,
+    priority_fn: Callable[[Posting], tuple],
+    country_resolver: Optional[Callable[[str], str]] = None,
+) -> tuple[list[Posting], int]:
+    """Fetch and verify postings from a structured JSON job API."""
+    api_url = info["api_url"]
+    kind = info["kind"]
+    requests_made = 0
+
+    raw_json = initial_text
+    if up.urlsplit(initial_url).path.rstrip("/") != up.urlsplit(api_url).path.rstrip("/") or not (
+        raw_json or ""
+    ).lstrip().startswith(("{", "[")):
+        resp = fetcher.get(api_url)
+        if not resp.ok:
+            return [], requests_made
+        requests_made += 1
+        raw_json = resp.text
+
+    try:
+        payload = json.loads(raw_json)
+    except ValueError:
+        return [], requests_made
+
+    verified: list[Posting] = []
+
+    def _resolve_country(loc_str: str, iso_hint: str = "") -> str:
+        if iso_hint and len(iso_hint.strip()) == 2:
+            return iso_hint.strip().upper()
+        if country_resolver and loc_str:
+            c = country_resolver(loc_str)
+            if c:
+                return c
+        return source.country
+
+    if kind == "recruitee" and isinstance(payload, dict):
+        for off in payload.get("offers") or []:
+            if not isinstance(off, dict):
+                continue
+            status = str(off.get("status") or "published").lower()
+            if status not in {"published", "active", ""}:
+                continue
+            raw_title = str(off.get("title") or "").strip()
+            title = clean_title(raw_title, source.name)
+            if not title or is_header_or_hub_title(title, source.name):
+                continue
+            if "spontane" in fold(title) or "spontanee" in fold(title):
+                continue
+            job_url = str(off.get("careers_url") or off.get("url") or "").strip()
+            if not job_url.startswith("http"):
+                slug = str(off.get("slug") or "").strip()
+                if not slug:
+                    continue
+                job_url = f"{info.get('origin', '')}/o/{slug}"
+            desc_html = f"{off.get('description') or ''}\n{off.get('requirements') or ''}"
+            desc = _html_fragment_to_text(desc_html)
+            if len(desc) < 100:
+                continue
+            city = str(off.get("city") or off.get("location") or "").strip()
+            country_name = str(off.get("country") or "").strip()
+            loc = ", ".join(x for x in (city, country_name) if x)
+            cc = _resolve_country(loc, str(off.get("country_code") or ""))
+            p = Posting(
+                url=job_url,
+                title=title,
+                raw_title=raw_title,
+                employer=str(off.get("company_name") or source.name).strip() or source.name,
+                country=cc,
+                location=loc,
+                language=detect_language(desc, str(off.get("lang_code") or ""), language_hint),
+                posted=parse_date(str(off.get("published_at") or off.get("created_at") or "")[:10], today),
+                description=desc[:8000],
+                source_id=source.id,
+                source_name=source.name,
+                adapter="recruitee-api",
+                verified=True,
+            )
+            p.seniority = detect(p.title, p.description)
+            verified.append(p)
+
+    elif kind == "jibe" and isinstance(payload, dict):
+        origin = info.get("origin", "")
+        for item in payload.get("jobs") or []:
+            d = item.get("data") if isinstance(item, dict) and isinstance(item.get("data"), dict) else item
+            if not isinstance(d, dict):
+                continue
+            raw_title = str(d.get("title") or "").strip()
+            title = clean_title(raw_title, source.name)
+            if not title or is_header_or_hub_title(title, source.name):
+                continue
+            req_id = str(d.get("req_id") or d.get("slug") or "").strip()
+            job_url = str(
+                d.get("canonical_url") or d.get("apply_url") or (f"{origin}/jobs/{req_id}" if req_id else "")
+            ).strip()
+            if not job_url.startswith("http"):
+                continue
+            desc_html = "\n".join(
+                str(d.get(k) or "") for k in ("description", "responsibilities", "qualifications")
+            )
+            desc = _html_fragment_to_text(desc_html)
+            if len(desc) < 100:
+                continue
+            loc = str(
+                d.get("full_location")
+                or ", ".join(x for x in (str(d.get("city") or ""), str(d.get("country") or "")) if x)
+            ).strip()
+            cc = _resolve_country(loc, str(d.get("country_code") or ""))
+            if source.country and source.category == "company" and cc and cc != source.country and loc:
+                if not _location_matches_country(loc, source.country):
+                    continue
+            p = Posting(
+                url=job_url,
+                title=title,
+                raw_title=raw_title,
+                employer=str(d.get("hiring_organization") or source.name).strip() or source.name,
+                country=cc,
+                location=loc,
+                language=detect_language(desc, str(d.get("language") or ""), language_hint),
+                posted=parse_date(str(d.get("posted_date") or d.get("create_date") or "")[:10], today),
+                description=desc[:8000],
+                source_id=source.id,
+                source_name=source.name,
+                adapter="jibe-api",
+                verified=True,
+            )
+            p.seniority = detect(p.title, p.description)
+            verified.append(p)
+
+    elif kind == "greenhouse" and isinstance(payload, dict):
+        for job in payload.get("jobs") or []:
+            if not isinstance(job, dict):
+                continue
+            raw_title = str(job.get("title") or "").strip()
+            title = clean_title(raw_title, source.name)
+            if not title or is_header_or_hub_title(title, source.name):
+                continue
+            job_url = str(job.get("absolute_url") or "").strip()
+            if not job_url.startswith("http"):
+                continue
+            raw_content = H.unescape_entities(str(job.get("content") or "")) if hasattr(H, "unescape_entities") else str(job.get("content") or "")
+            import html as _std_html
+            desc = _html_fragment_to_text(_std_html.unescape(raw_content))
+            if len(desc) < 100:
+                continue
+            loc_obj = job.get("location") or {}
+            loc = str(loc_obj.get("name") if isinstance(loc_obj, dict) else loc_obj or "").strip()
+            cc = _resolve_country(loc)
+            p = Posting(
+                url=job_url,
+                title=title,
+                raw_title=raw_title,
+                employer=source.name,
+                country=cc,
+                location=loc,
+                language=detect_language(desc, fallback=language_hint),
+                posted=parse_date(str(job.get("first_published") or job.get("updated_at") or "")[:10], today),
+                description=desc[:8000],
+                source_id=source.id,
+                source_name=source.name,
+                adapter="greenhouse-api",
+                verified=True,
+            )
+            p.seniority = detect(p.title, p.description)
+            verified.append(p)
+
+    elif kind in {"remotive", "remoteok"}:
+        items = payload.get("jobs") if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+        for job in items or []:
+            if not isinstance(job, dict):
+                continue
+            raw_title = str(job.get("title") or job.get("position") or "").strip()
+            emp = str(job.get("company_name") or job.get("company") or source.name).strip() or source.name
+            title = clean_title(raw_title, emp)
+            if not title or is_header_or_hub_title(title, emp):
+                continue
+            job_url = str(job.get("url") or job.get("apply_url") or "").strip()
+            if not job_url.startswith("http"):
+                continue
+            desc = _html_fragment_to_text(str(job.get("description") or ""))
+            if len(desc) < 100:
+                continue
+            loc = str(job.get("candidate_required_location") or job.get("location") or "Remote").strip()
+            cc = _resolve_country(loc) or "GLOBAL"
+            p = Posting(
+                url=job_url,
+                title=title,
+                raw_title=raw_title,
+                employer=emp,
+                country=cc,
+                location=loc,
+                language=detect_language(desc, fallback="en"),
+                salary=str(job.get("salary") or "").strip(),
+                posted=parse_date(str(job.get("publication_date") or job.get("date") or "")[:10], today),
+                description=desc[:8000],
+                source_id=source.id,
+                source_name=source.name,
+                adapter=f"{kind}-api",
+                verified=True,
+            )
+            p.seniority = detect(p.title, p.description)
+            verified.append(p)
+
+    verified.sort(key=priority_fn)
+    return verified[: C.MAX_POSTINGS_PER_SOURCE], requests_made

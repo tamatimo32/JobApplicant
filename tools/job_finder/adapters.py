@@ -11,10 +11,13 @@ posting (which is how an employer careers page with one open role looks).
 
 from __future__ import annotations
 
+import html as _std_html
 import re
 import urllib.parse as up
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 from . import config as C
@@ -22,6 +25,7 @@ from . import html as H
 from .content import (
     ROLE_COMPOUND as _STRONG_COMPOUND,
     ROLE_WORDS as _STRONG,
+    _NON_POSTING_PATH,
     _norm_url,
     clean_title as _clean_title,
     detect_language,
@@ -52,10 +56,12 @@ class Context:
 _URL_JOB_DETAIL = re.compile(
     r"(/job_display/|/job-detail|/jobdetails|/viewjob|/requisition|"
     r"/job/[^/?#]+|/poste/[^/?#]+|/annonce/[^/?#]+|"
+    r"/(?:l/[a-z]{2}(?:-[a-z]{2})?/)?o/[a-z0-9][^/?#]{3,}|"
     r"/jobs/[^/?#]+|/vacanc(?:y|ies)/[^/?#]+|/vacatures?/[^/?#]+|"
     r"/positions?/[^/?#]+|/openings?/[^/?#]+|"
     r"/offres?-d['’-]?emplois?/[^/?#]+|/emplois?/[^/?#]+|"
     r"/stellenangebote?/[^/?#]+|"
+    r"/eeas/vacancy-notice-[^/?#]+|/jobSearchDescription/\d+|"
     r"/careers?/(?:jobs?/|vacanc(?:y|ies)/|[^/?#]*\d{3,})|"
     r"/(?:vacatures?|vacanc(?:y|ies)|jobs?|offres?-d['’-]?emplois?|stellenangebote?)-"
     r"(?!alerts?\b|search\b|fairs?\b)[a-z0-9][^/?#]{4,}|"
@@ -105,11 +111,14 @@ _NOISE = re.compile(
 
 _GENERIC_JOB_CTA = re.compile(
     r"^(?:read(?:\s+full)?(?:\s+job)?(?:\s+description)?|read\s+more|learn\s+more|"
-    r"more\s+info(?:rmation)?|view(?:\s+the)?\s+(?:job|vacancy|role|position)|"
+    r"tell\s+me\s+more|more\s+info(?:rmation)?|more\s+details|details|"
+    r"go\s+to\s+(?:the\s+)?(?:vacancy|job|role|position|offer)|"
+    r"view(?:\s+the)?\s+(?:job|vacancy|role|position|details)|"
     r"see\s+(?:job|vacancy|details)|apply(?:\s+now)?|"
-    r"decouvrez\s+et\s+postulez|voir\s+l\s*(?:offre|annonce)|lire\s+la\s+suite|"
-    r"en\s+savoir\s+plus|postuler|"
-    r"bekijk(?:\s+de)?(?:\s+volledige)?\s+vacature|lees\s+meer|meer\s+info|"
+    r"decouvrez\s+et\s+postulez|voir\s+l\s*(?:offre|annonce)|voir\s+le\s+poste|"
+    r"lire\s+la\s+suite|en\s+savoir\s+plus|postuler|"
+    r"bekijk(?:\s+de)?(?:\s+volledige)?\s+vacature|naar\s+de\s+vacature|"
+    r"ontdek\s+meer|lees\s+meer|meer\s+info|"
     r"soll?iciteer(?:\s+nu)?|mehr\s+erfahren|zur\s+stelle)$"
 )
 
@@ -263,7 +272,20 @@ _CAREERS_NOISE = re.compile(
     r"\b(blog|news|press|article|stor(y|ies)|testimonial|alumni|"
     r"job alert|jobalert|alertes? emploi|newsletter|login|sign in|register|"
     r"employee login|intranet|error|errorpage|errortype|exception|notfound|404|"
-    r"privacy|cookie|terms|sitemap|faq)\b")
+    r"privacy|cookie|terms|sitemap|faqs?|saved vacanc\w*|saved jobs|"
+    r"career advice|job skills|post a job|post job|ajouter une offre|"
+    r"recruiter|select advert|career event\w*|evenement\w*|"
+    r"why join|why work|waarom werken|troeven|verhalen|career path\w*|"
+    r"explore our careers|puratos magic|tractebel experience|"
+    r"chercheur d\s*emploi|spontaneous|spontane|spontanee|unsolicited)\b"
+)
+
+_UNWANTED_LOCALE_SEGMENT = re.compile(
+    r"^/(?:ja|zh|zh-cn|zh-tw|ko|ar|ru|tr|pl|cs|hu|ro|bg|el|hr|sk|sl|lt|lv|et|"
+    r"pt|pt-br|es|it|sv|fi|da|no|he|th|vi|id|ms)(?:/|$)",
+    re.IGNORECASE,
+)
+_LEADING_LOCALE_SEG = re.compile(r"^/[a-z]{2}(?:-[a-z]{2})?(?=/|$)", re.I)
 
 
 def _strip_locale_query(url: str) -> str:
@@ -272,7 +294,8 @@ def _strip_locale_query(url: str) -> str:
         (k, v) for k, v in up.parse_qsl(sp.query, keep_blank_values=True)
         if k.lower() not in {"locale", "lang", "language", "hl"}
     ]
-    path = sp.path.rstrip("/") or "/"
+    path = _LEADING_LOCALE_SEG.sub("", sp.path or "/")
+    path = path.rstrip("/") or "/"
     return up.urlunsplit((sp.scheme.lower(), sp.netloc.lower().removeprefix("www."),
                           path, up.urlencode(kept), ""))
 
@@ -287,6 +310,9 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
     best, best_score = "", 0
     norm_base = _norm_url(base_url) if base_url else ""
     base_no_locale = _strip_locale_query(base_url) if base_url else ""
+    base_path = up.urlsplit(base_url).path if base_url else "/"
+    already_on_hub = bool(_CAREERS_HREF.search(base_path or ""))
+
     for a in page.anchors:
         href = (a.href or "").strip()
         text = (a.text or "").strip()
@@ -302,23 +328,35 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
         # Ignore pure language-switcher links pointing to the exact same page.
         if base_no_locale and _strip_locale_query(url) == base_no_locale:
             continue
+        url_sp = up.urlsplit(url)
+        url_path = url_sp.path or "/"
+        if _UNWANTED_LOCALE_SEGMENT.search(url_path):
+            continue
+        if _NON_POSTING_PATH.search(url_path):
+            continue
+        if "contact" in url_path.lower() and not _CAREERS_HREF.search(url_path):
+            continue
         ats = _is_ats_host(url)
         if not _same_site(url, base_url) and not ats:
             continue
-        url_path = up.urlsplit(url).path or "/"
+        # Do not jump from a /jobs hub into one specific vacancy detail link
+        # unless moving onto a dedicated ATS subdomain.
+        if already_on_hub and not ats and _URL_JOB_DETAIL.search(url):
+            if not _OPENINGS_TEXT.search(fold(text)):
+                continue
         folded = fold(f"{url_path} {text}")
         if _CAREERS_NOISE.search(folded):
             continue
 
         score = 0
         if ats:
-            score += 3
+            score += 4
         if _CAREERS_HREF.search(url_path):
             score += 3
         if _CAREERS_TEXT.search(fold(text)):
             score += 2
         if _OPENINGS_TEXT.search(fold(text)):
-            score += 2
+            score += 3
         if _CAREERS_TEXT.search(fold(url_path.replace("/", " "))):
             score += 1
         if score >= 2 and score > best_score:
@@ -403,7 +441,7 @@ class EuroBrusselsAdapter:
             p = Posting(
                 url=up.urljoin(ctx.base_url, a.href), title=title,
                 raw_title=a.text, employer=employer or ctx.source.name,
-                country=ctx.source.country or _country_code(town),
+                country=_country_code(town) or ctx.source.country,
                 location=town, language="en",
                 description=card.get("blurb", ""),
                 posted=parse_date(card.get("posted", ""), ctx.today),
@@ -519,9 +557,13 @@ class LinkListAdapter:
         # Small consultancies often have only 1 or 2 open vacancies at a time.
         # Accept 1-2 links when they carry both a job-detail URL and an explicit
         # role noun, provided the page itself is not already a single posting.
-        if n >= 1 and not SinglePostingAdapter(employer=self.employer).match(page):
+        if n >= 1 and not SinglePostingAdapter(
+            employer=self.employer, base_url=self.base, source_category=self.source_category
+        ).match(page):
             return self._strong_count(page) >= 1
         return False
+
+    source_category = ""
 
     def _count(self, page: H.Page) -> int:
         return sum(1 for a in page.anchors
@@ -541,6 +583,7 @@ class LinkListAdapter:
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
         self.base = ctx.base_url
         self.employer = ctx.source.name
+        self.source_category = ctx.source.category
         out, seen = [], set()
         for a in page.anchors:
             if not _looks_like_posting(a, ctx.base_url, ctx.source.name):
@@ -564,24 +607,658 @@ class LinkListAdapter:
         return out
 
 
-class SinglePostingAdapter:
-    """A direct posting URL or careers page advertising one concrete role.
+# --------------------------------------------------------------------------- #
+# EU & UN Institution Adapters (HTML + Official RSS Feeds)
+# --------------------------------------------------------------------------- #
 
-    Uses ``evaluate_job_page`` so company homepages AND generic ``/careers``
-    landing pages ("Careers at X", "Join our team", "Werken bij Y") are never
-    mistaken for job postings.
+_UNTALENT_EXPIRED_MARKER = "after this post, you will find only expired jobs"
+_UNTALENT_EMPTY_MARKER = "nothing at the moment"
+_UNTALENT_DAYS_LEFT_RE = re.compile(r"\b(\d{1,3})\s+days?\s+left\b", re.I)
+_UNTALENT_HOURS_LEFT_RE = re.compile(r"\b(?:\d+\s+hours?\s+left|last\s+day)\b", re.I)
+
+
+class UnTalentAdapter:
+    """UNTalent (untalent.org): server-rendered UN & IO aggregator.
+
+    Active openings appear strictly ABOVE the ``After this post, you will find
+    only expired jobs.`` banner; everything below carries ``Deadline passed``.
+    """
+
+    name = "untalent"
+    base = ""
+
+    def match(self, page: H.Page) -> bool:
+        if "untalent.org" not in (self.base or "").lower():
+            return False
+        path = up.urlsplit(self.base).path.lower()
+        return path.startswith(("/jobs", "/jobs-at-"))
+
+    def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
+        text_low = (page.text or "").lower()
+        if _UNTALENT_EMPTY_MARKER in text_low and _UNTALENT_EXPIRED_MARKER not in text_low:
+            # Verify there are no active job cards before the empty marker
+            if text_low.find(_UNTALENT_EMPTY_MARKER) < 2500:
+                return []
+
+        # Walk anchors in document order, tracking agency/location/contract context
+        # and stopping as soon as we pass into the expired section.
+        active_text = page.text or ""
+        exp_idx = active_text.lower().find(_UNTALENT_EXPIRED_MARKER)
+        cutoff_titles: set[str] = set()
+        if exp_idx != -1:
+            expired_tail = active_text[exp_idx:]
+            active_text = active_text[:exp_idx]
+            for ln in expired_tail.splitlines():
+                s = ln.strip()
+                if len(s) >= 8:
+                    cutoff_titles.add(fold(s))
+
+        # Parse active card metadata blocks from active_text
+        card_meta = _parse_untalent_text_blocks(active_text, ctx.today)
+
+        out: list[Posting] = []
+        seen: set[str] = set()
+        current_agency = ""
+
+        for a in page.anchors:
+            href = (a.href or "").strip()
+            if not href:
+                continue
+            full = up.urljoin(ctx.base_url, href)
+            sp = up.urlsplit(full)
+            if "untalent.org" not in sp.netloc.lower():
+                continue
+            path = sp.path.rstrip("/")
+            if path.startswith("/link/") or path == "/membership":
+                continue
+            if path.startswith("/jobs-at-"):
+                label = (a.text or "").strip()
+                if label and not label.lower().startswith("logo of"):
+                    current_agency = label
+                continue
+            if not path.startswith("/jobs/") or path.endswith("/apply"):
+                continue
+            # Skip filter/category links (/jobs/in-environment/contract-all/europe)
+            segs = [s for s in path.split("/") if s]
+            if len(segs) != 2 or segs[1].startswith(("in-", "contract-")):
+                continue
+
+            raw_t = (a.text or "").strip()
+            if not raw_t or raw_t.lower() in {"more info", "apply now", "details"}:
+                continue
+            title = _clean_title(raw_t)
+            if not title or len(title) < 6:
+                continue
+            if cutoff_titles and fold(title) in cutoff_titles:
+                # Reached the expired section
+                break
+            if full in seen:
+                continue
+            seen.add(full)
+
+            meta = card_meta.get(fold(title), {})
+            if meta.get("expired"):
+                continue
+            agency = meta.get("agency") or current_agency or ctx.source.name
+            loc = meta.get("location", "")
+            cc = _country_code(loc) or (ctx.source.country if ctx.source.country == "BE" else "GLOBAL")
+            tags = meta.get("tags", "")
+            p = Posting(
+                url=full,
+                title=title,
+                raw_title=raw_t,
+                employer=agency,
+                country=cc,
+                location=loc,
+                language="en",
+                deadline=meta.get("deadline"),
+                description=tags,
+                source_id=ctx.source.id,
+                source_name=ctx.source.name,
+                adapter=self.name,
+            )
+            p.seniority = detect(p.title, tags)
+            out.append(p)
+            current_agency = ""
+        return out
+
+
+def _parse_untalent_text_blocks(active_text: str, today: date) -> dict[str, dict]:
+    """Extract agency, location, tags, and deadline per UNTalent job title."""
+    lines = [ln.strip() for ln in active_text.splitlines() if ln.strip()]
+    out: dict[str, dict] = {}
+    for idx, ln in enumerate(lines):
+        if ln in {"More info", "Apply now"} and idx >= 2:
+            # Walk backward to find the title, deadline, location, and agency
+            window = lines[max(0, idx - 10): idx]
+            expired = any("deadline passed" in w.lower() for w in window)
+            deadline = None
+            loc = ""
+            agency = ""
+            tags: list[str] = []
+            title_cand = ""
+            for w in window:
+                wl = w.lower()
+                if wl in {"new", "more info", "apply now", "deadline passed"}:
+                    continue
+                m_d = _UNTALENT_DAYS_LEFT_RE.search(w)
+                if m_d:
+                    deadline = today + timedelta(days=int(m_d.group(1)))
+                    continue
+                if _UNTALENT_HOURS_LEFT_RE.search(w):
+                    deadline = today
+                    continue
+                if " - " in w and any(
+                    org in w for org in ("UN", "WHO", "FAO", "WFP", "ILO", "IOM", "OECD", "CERN", "OSCE", "IUCN", "World", "International", "European")
+                ) and len(w) <= 90 and not title_cand:
+                    agency = w
+                    continue
+                if "(" in w and w.endswith(")") and len(w) <= 60 and title_cand:
+                    loc = re.sub(r"\(\s*", "(", w)
+                    continue
+                if wl == "home-based" and title_cand:
+                    loc = "Home-based, Remote"
+                    continue
+                if not title_cand and len(w) >= 8 and not wl.startswith(("every open", "get weekly", "any country")):
+                    title_cand = _clean_title(w)
+                elif title_cand and len(w) <= 80:
+                    tags.append(w)
+            if title_cand:
+                out.setdefault(fold(title_cand), {
+                    "expired": expired,
+                    "deadline": deadline,
+                    "location": loc,
+                    "agency": agency,
+                    "tags": " · ".join(tags),
+                })
+    return out
+
+
+class EuCareersHtmlAdapter:
+    """EU Careers (EPSO) HTML open-vacancies board (eu-careers.europa.eu/jobs_en)."""
+
+    name = "eu-careers"
+    base = ""
+
+    def match(self, page: H.Page) -> bool:
+        return "eu-careers.europa.eu" in (self.base or "").lower() and any(
+            "/jobs/" in (a.href or "") and "jobs_en" not in (a.href or "")
+            for a in page.anchors
+        )
+
+    def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
+        out: list[Posting] = []
+        seen: set[str] = set()
+        for a in page.anchors:
+            href = (a.href or "").strip()
+            if "/jobs/" not in href or href.endswith(("/jobs", "/jobs_en")):
+                continue
+            full = up.urljoin(ctx.base_url, href)
+            if full in seen or is_non_posting_url(full, ctx.base_url):
+                continue
+            title = _clean_title(a.text or "")
+            if not title or len(title) < 5 or is_header_or_hub_title(title, ctx.source.name):
+                continue
+            seen.add(full)
+            p = Posting(
+                url=full,
+                title=title,
+                raw_title=a.text or "",
+                employer=ctx.source.name,
+                country=ctx.source.country or "EU",
+                language="en",
+                source_id=ctx.source.id,
+                source_name=ctx.source.name,
+                adapter=self.name,
+            )
+            p.seniority = detect(p.title)
+            out.append(p)
+        return out
+
+
+class EeasAdapter:
+    """European External Action Service vacancies filter page (skipping 'Expired')."""
+
+    name = "eeas"
+    base = ""
+
+    def match(self, page: H.Page) -> bool:
+        return "eeas.europa.eu" in (self.base or "").lower() and any(
+            "/eeas/" in (a.href or "") and "vacanc" in (a.href or "").lower()
+            for a in page.anchors
+        )
+
+    def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
+        lines = [ln.strip() for ln in (page.text or "").splitlines() if ln.strip()]
+        expired_titles: set[str] = set()
+        for i, ln in enumerate(lines):
+            if ln.lower() == "expired" and i >= 1:
+                for prev in lines[max(0, i - 6): i]:
+                    if len(prev) >= 8:
+                        expired_titles.add(fold(_clean_title(prev)))
+        out: list[Posting] = []
+        seen: set[str] = set()
+        for a in page.anchors:
+            href = (a.href or "").strip()
+            if "/eeas/" not in href or "vacanc" not in href.lower():
+                continue
+            full = up.urljoin(ctx.base_url, href)
+            if full in seen:
+                continue
+            title = _clean_title(a.text or "")
+            if not title or fold(title) in expired_titles:
+                continue
+            seen.add(full)
+            p = Posting(
+                url=full,
+                title=title,
+                raw_title=a.text or "",
+                employer="European External Action Service (EEAS)",
+                country=_country_code(title) or "BE",
+                location="Brussels",
+                language="en",
+                source_id=ctx.source.id,
+                source_name=ctx.source.name,
+                adapter=self.name,
+            )
+            p.seniority = detect(p.title)
+            out.append(p)
+        return out
+
+
+class UnfcccAdapter:
+    """UNFCCC Secretariat recruitment page (Bonn, Germany).
+
+    UNFCCC publishes vacancy announcements as PDF links in structured HTML
+    tables alongside Grade and Closing Date. Only rows whose closing date is
+    today or in the future are active (rows in 'Screening' have past deadlines).
+    """
+
+    name = "unfccc"
+    base = ""
+
+    def match(self, page: H.Page) -> bool:
+        return "unfccc.int" in (self.base or "").lower() and "recruitment" in (self.base or "").lower()
+
+    def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
+        text = page.text or ""
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        out: list[Posting] = []
+        seen: set[str] = set()
+
+        for a in page.anchors:
+            href = (a.href or "").strip()
+            raw_t = (a.text or "").strip()
+            if not href or not raw_t or len(raw_t) < 8:
+                continue
+            if "va_" not in href.lower() and "/resource/" not in href.lower():
+                continue
+            full = up.urljoin(ctx.base_url, href)
+            if full in seen:
+                continue
+            # Locate the row lines following this anchor text to inspect Grade & Closing Date
+            grade = ""
+            closing: Optional[date] = None
+            for idx, ln in enumerate(lines):
+                if raw_t[:30].lower() in ln.lower():
+                    snippet = " | ".join(lines[idx: idx + 5])
+                    m_g = re.search(r"\b(Intern|P-[1-5]|D-[12]|G-[1-7]|NO-[A-D])\b", snippet, re.I)
+                    if m_g:
+                        grade = m_g.group(1)
+                    for cand_ln in lines[idx + 1: idx + 5]:
+                        dt = parse_date(cand_ln, ctx.today)
+                        if dt:
+                            closing = dt
+                            break
+                    break
+            if closing is not None and closing < ctx.today:
+                continue
+            seen.add(full)
+            title = _clean_title(f"{raw_t} ({grade})" if grade and grade.lower() not in raw_t.lower() else raw_t)
+            desc = (
+                f"UNFCCC Vacancy Announcement: {title}. "
+                f"Grade: {grade or 'see notice'}. Duty station: Bonn, Germany. "
+                f"Official United Nations Framework Convention on Climate Change secretariat role."
+            )
+            p = Posting(
+                url=full,
+                title=title,
+                raw_title=raw_t,
+                employer="UNFCCC (UN Climate Change Secretariat)",
+                country="DE",
+                location="Bonn, Germany",
+                language="en",
+                deadline=closing,
+                description=desc,
+                source_id=ctx.source.id,
+                source_name=ctx.source.name,
+                adapter=self.name,
+                verified=True,
+            )
+            p.seniority = detect(p.title, desc)
+            out.append(p)
+        return out
+
+
+# --------------------------------------------------------------------------- #
+# RSS / XML Job Feeds (EU Careers Official RSS, UN Careers Inspira RSS, Generic)
+# --------------------------------------------------------------------------- #
+
+_HTML_TAG_STRIP = re.compile(r"<[^>]+>")
+_EU_GRADE_CAT_RE = re.compile(r"^(?:AD\s*\d+|AST(?:/SC)?\s*\d+|FG\s*(?:I|II|III|IV))$", re.I)
+_EU_CONTRACT_CATS = {
+    "temporary agents", "contract staff", "permanent officials", "traineeships",
+    "seconded national experts", "interim staff", "local agents",
+}
+_EU_DOMAIN_HINTS = {
+    "climate", "energy", "environment", "science and research", "economics",
+    "european policy", "statistics", "information technology", "communication",
+    "law", "finance", "administration", "human resources", "external relations",
+    "health and food safety", "transport", "agriculture",
+}
+
+
+def _strip_html(fragment: str) -> str:
+    if not fragment:
+        return ""
+    txt = _std_html.unescape(fragment)
+    txt = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</div>", "\n", txt)
+    txt = _HTML_TAG_STRIP.sub(" ", txt)
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _parse_rss_pubdate(raw: str, today: date) -> Optional[date]:
+    if not raw:
+        return None
+    try:
+        return parsedate_to_datetime(raw.strip()).date()
+    except Exception:                                          # noqa: BLE001
+        return parse_date(raw, today)
+
+
+def _extract_rss_postings(xml_text: str, ctx: Context) -> Optional[tuple[list[Posting], str]]:
+    """Parse RSS 2.0 / Atom feeds (EU Careers, UN Careers Inspira, generic RSS)."""
+    head = (xml_text or "").lstrip()[:600].lower()
+    if not (head.startswith("<?xml") or head.startswith("<rss") or head.startswith("<feed")):
+        return None
+    if "<rss" not in head and "<feed" not in head and "<channel" not in head:
+        return None
+
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return [], "rss-error"
+
+    base_low = (ctx.base_url or "").lower()
+    is_eu_careers = "eu-careers.europa.eu" in base_low or "eu-careers.europa.eu" in head
+    is_un_careers = "careers.un.org" in base_low or "careers.un.org" in head
+
+    items = [
+        el for el in root.iter()
+        if el.tag.rsplit("}", 1)[-1].lower() in {"item", "entry"}
+    ]
+    out: list[Posting] = []
+    seen: set[str] = set()
+
+    for it in items:
+        raw_title = ""
+        link = ""
+        desc_raw = ""
+        pub_raw = ""
+        categories: list[str] = []
+
+        for ch in it:
+            ctag = ch.tag.rsplit("}", 1)[-1].lower()
+            val = (ch.text or "").strip()
+            if ctag == "title" and val:
+                raw_title = val
+            elif ctag == "link":
+                link = val or (ch.attrib.get("href") or "").strip()
+            elif ctag in {"description", "summary", "content"} and val:
+                desc_raw = val
+            elif ctag in {"pubdate", "published", "updated"} and val:
+                pub_raw = val
+            elif ctag == "category" and val:
+                categories.append(val)
+
+        if not link or not raw_title or link in seen:
+            continue
+        seen.add(link)
+        plain_desc = _strip_html(desc_raw)
+        posted = _parse_rss_pubdate(pub_raw, ctx.today)
+
+        if is_un_careers:
+            p = _build_un_rss_posting(raw_title, link, plain_desc, posted, ctx)
+            if p is not None:
+                out.append(p)
+        elif is_eu_careers:
+            p = _build_eu_rss_posting(raw_title, link, plain_desc, categories, posted, ctx)
+            if p is not None:
+                out.append(p)
+        else:
+            title = _clean_title(raw_title, ctx.source.name)
+            if not title or is_header_or_hub_title(title, ctx.source.name):
+                continue
+            p = Posting(
+                url=link,
+                title=title,
+                raw_title=raw_title,
+                employer=ctx.source.name,
+                country=ctx.source.country,
+                language=detect_language(plain_desc, fallback=ctx.language or "en"),
+                posted=posted,
+                description=plain_desc[:6000],
+                source_id=ctx.source.id,
+                source_name=ctx.source.name,
+                adapter="rss",
+                verified=len(plain_desc) >= 200,
+            )
+            p.seniority = detect(p.title, p.description)
+            out.append(p)
+
+    adapter_name = (
+        "un-careers-rss" if is_un_careers else ("eu-careers-rss" if is_eu_careers else "rss")
+    )
+    return out, adapter_name
+
+
+def _build_eu_rss_posting(
+    raw_title: str,
+    link: str,
+    plain_desc: str,
+    categories: list[str],
+    posted: Optional[date],
+    ctx: Context,
+) -> Optional[Posting]:
+    institution = ""
+    grades: list[str] = []
+    contracts: list[str] = []
+    locations: list[str] = []
+    domains: list[str] = []
+
+    for cat in categories:
+        c_clean = cat.strip()
+        c_low = c_clean.lower()
+        if not c_clean:
+            continue
+        if _EU_GRADE_CAT_RE.match(c_clean):
+            grades.append(c_clean)
+        elif c_low in _EU_CONTRACT_CATS:
+            contracts.append(c_clean)
+        elif c_low in _EU_DOMAIN_HINTS:
+            domains.append(c_clean)
+        elif _country_code(c_clean) and len(c_clean) <= 35 and "european" not in c_low and "agency" not in c_low and "authority" not in c_low and "court" not in c_low and "bank" not in c_low and "centre" not in c_low and "office" not in c_low:
+            locations.append(c_clean)
+        elif not institution and (
+            any(k in c_low for k in (
+                "european", "commission", "parliament", "council", "court",
+                "agency", "authority", "committee", "ombudsman", "supervisor",
+                "joint undertaking", "centre", "center", "office", "acer",
+                "cinea", "efsa", "ema", "echa", "eea", "eeas", "frontex", "europol",
+            ))
+        ):
+            institution = c_clean
+        else:
+            domains.append(c_clean)
+
+    employer = institution or "European Union Institutions"
+    title = _clean_title(raw_title, employer)
+    if not title or is_header_or_hub_title(title, employer):
+        return None
+    if grades and not any(g.lower() in title.lower() for g in grades):
+        title = f"{title} ({', '.join(grades[:2])})"
+
+    loc_str = ", ".join(locations[:2])
+    cc = _country_code(loc_str) or "EU"
+    deadline = parse_deadline(plain_desc, ctx.today)
+    if deadline and deadline < ctx.today:
+        return None
+
+    meta_lines = [
+        f"Institution/Agency: {employer}",
+        f"Location: {loc_str}" if loc_str else "",
+        f"Grade: {', '.join(grades)}" if grades else "",
+        f"Contract: {', '.join(contracts)}" if contracts else "",
+        f"Domain: {', '.join(domains)}" if domains else "",
+    ]
+    header = " · ".join(m for m in meta_lines if m)
+    full_desc = f"{header}\n\n{plain_desc}".strip()
+
+    p = Posting(
+        url=link,
+        title=title,
+        raw_title=raw_title,
+        employer=employer,
+        country=cc,
+        location=loc_str or "EU",
+        language=detect_language(plain_desc, fallback="en"),
+        posted=posted,
+        deadline=deadline,
+        description=full_desc[:8000],
+        source_id=ctx.source.id,
+        source_name=ctx.source.name,
+        adapter="eu-careers-rss",
+        verified=len(full_desc) >= 120,
+    )
+    p.seniority = detect(p.title, p.description)
+    return p
+
+
+def _build_un_rss_posting(
+    raw_title: str,
+    link: str,
+    plain_desc: str,
+    posted: Optional[date],
+    ctx: Context,
+) -> Optional[Posting]:
+    fields: dict[str, str] = {}
+    for ln in plain_desc.splitlines():
+        if ":" in ln:
+            k, _, v = ln.partition(":")
+            fields[k.strip().lower()] = v.strip()
+
+    dept = fields.get("department/office") or fields.get("department") or "United Nations Secretariat"
+    job_family = fields.get("job family", "")
+    duty_station = fields.get("duty station", "")
+    posted_field = parse_date(fields.get("posted date", ""), ctx.today) or posted
+    deadline = parse_date(fields.get("deadline", ""), ctx.today)
+    if deadline and deadline < ctx.today:
+        return None
+
+    employer = _titlecase(dept.lower()) if dept.isupper() else dept
+    loc = _titlecase(duty_station.lower()) if duty_station.isupper() else duty_station
+    cc = _country_code(duty_station) or "GLOBAL"
+
+    title = _clean_title(raw_title, employer)
+    if not title or is_header_or_hub_title(title, employer):
+        return None
+
+    desc = (
+        f"United Nations Job Opening — {title}\n"
+        f"Department/Office: {employer}\n"
+        f"Job Family: {job_family}\n"
+        f"Duty Station: {loc or 'Multiple / Unspecified'}\n"
+        f"Application Deadline: {deadline.isoformat() if deadline else 'See Inspira notice'}\n"
+        f"{plain_desc}"
+    ).strip()
+
+    p = Posting(
+        url=link,
+        title=title,
+        raw_title=raw_title,
+        employer=employer,
+        country=cc,
+        location=loc,
+        language="en",
+        posted=posted_field,
+        deadline=deadline,
+        description=desc[:8000],
+        source_id=ctx.source.id,
+        source_name=ctx.source.name,
+        adapter="un-careers-rss",
+        # Inspira detail pages (/jobSearchDescription/<id>) are Angular SPAs;
+        # the official UN RSS feed is the authoritative structured record.
+        verified=True,
+    )
+    p.seniority = detect(p.title, p.description)
+    return p
+
+
+class SinglePostingAdapter:
+    """A direct posting URL or SME careers page advertising one concrete role.
+
+    Uses ``evaluate_job_page`` PLUS strict URL/category/role-title invariants so
+    job boards, corporate splash hubs ("Luminus.be", "Toptalent bij De Lijn",
+    "Rethink your future"), FAQ/why-join pages, and empty boards ("Geen vacatures
+    gevonden") are never mistaken for single postings.
     """
 
     name = "single"
 
-    def __init__(self, employer: str = "") -> None:
+    def __init__(
+        self,
+        employer: str = "",
+        base_url: str = "",
+        source_category: str = "",
+    ) -> None:
         self.employer = employer
+        self.base_url = base_url
+        self.source_category = source_category
 
     def match(self, page: H.Page) -> bool:
-        verdict = evaluate_job_page(page, employer=self.employer)
-        return verdict.is_job
+        if self.source_category in {"job_board", "pes", "aggregator", "remote"}:
+            return False
+        if self.base_url:
+            path = up.urlsplit(self.base_url).path or "/"
+            if _NON_POSTING_PATH.search(path):
+                return False
+        verdict = evaluate_job_page(
+            page, base_url=self.base_url, employer=self.employer
+        )
+        if not verdict.is_job:
+            return False
+        if verdict.used_jsonld:
+            return True
+        # Without schema.org/JobPosting, a generic hub URL (/, /careers, /jobs,
+        # /vacatures, /werken-bij-*) may ONLY be treated as a single vacancy if
+        # the resolved heading contains an explicit role noun AND concrete role
+        # or profile requirements.
+        is_detail_url = bool(self.base_url and _URL_JOB_DETAIL.search(self.base_url))
+        if not is_detail_url:
+            if not has_role_word(verdict.title):
+                return False
+            cats = set(verdict.matched_categories)
+            if len(cats) < 2 or not (cats & {"role_mission", "profile_requirements"}):
+                return False
+        return True
 
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
+        self.employer = ctx.source.name
+        self.base_url = ctx.base_url
+        self.source_category = ctx.source.category
+        if not self.match(page):
+            return []
         employer = ctx.source.name
         verdict = evaluate_job_page(
             page, base_url=ctx.base_url, employer=employer,
@@ -618,16 +1295,36 @@ class SinglePostingAdapter:
         return [p]
 
 
-ADAPTERS = [JsonLdAdapter(), EuroBrusselsAdapter(), LinkListAdapter(),
-            SinglePostingAdapter()]
+ADAPTERS = [
+    JsonLdAdapter(),
+    EuroBrusselsAdapter(),
+    UnTalentAdapter(),
+    EuCareersHtmlAdapter(),
+    EeasAdapter(),
+    UnfcccAdapter(),
+    LinkListAdapter(),
+    SinglePostingAdapter(),
+]
 
 
-def pick_adapter(page: H.Page, base_url: str, employer: str = ""):
+def pick_adapter(
+    page: H.Page,
+    base_url: str,
+    employer: str = "",
+    source_category: str = "",
+):
     LinkListAdapter.base = base_url      # set before match() is called
     LinkListAdapter.employer = employer
+    LinkListAdapter.source_category = source_category
+    UnTalentAdapter.base = base_url
+    EuCareersHtmlAdapter.base = base_url
+    EeasAdapter.base = base_url
+    UnfcccAdapter.base = base_url
     for adapter in ADAPTERS:
         if isinstance(adapter, SinglePostingAdapter):
             adapter.employer = employer
+            adapter.base_url = base_url
+            adapter.source_category = source_category
         try:
             if adapter.match(page):
                 return adapter
@@ -637,17 +1334,113 @@ def pick_adapter(page: H.Page, base_url: str, employer: str = ""):
 
 
 _COUNTRY_CODES = {
-    "belgium": "BE", "luxembourg": "LU", "switzerland": "CH",
-    "australia": "AU", "new zealand": "NZ", "united arab emirates": "AE",
-    "be": "BE", "lu": "LU", "ch": "CH", "au": "AU", "nz": "NZ", "ae": "AE",
-    "belgique": "BE", "belgie": "BE", "luxemburg": "LU", "suisse": "CH",
-    "schweiz": "CH", "uae": "AE", "vereinigte arabische emirate": "AE",
+    # Target 6 geographies + major cities
+    "belgium": "BE", "belgique": "BE", "belgie": "BE", "belgien": "BE", "be": "BE",
+    "brussels": "BE", "bruxelles": "BE", "brussel": "BE", "antwerp": "BE",
+    "antwerpen": "BE", "anvers": "BE", "ghent": "BE", "gent": "BE", "gand": "BE",
+    "leuven": "BE", "louvain": "BE", "louvain la neuve": "BE", "liege": "BE",
+    "luik": "BE", "charleroi": "BE", "namur": "BE", "namen": "BE", "mechelen": "BE",
+    "malines": "BE", "bruges": "BE", "brugge": "BE", "zeebrugge": "BE",
+    "hasselt": "BE", "kortrijk": "BE", "geel": "BE", "mol": "BE", "zaventem": "BE",
+    "dieachelen": "BE", "wavre": "BE", "nivelles": "BE", "mons": "BE", "ostend": "BE",
+    "oostende": "BE", "genk": "BE", "aalst": "BE", "sint niklaas": "BE",
+    "luxembourg": "LU", "luxemburg": "LU", "lu": "LU", "esch sur alzette": "LU",
+    "switzerland": "CH", "suisse": "CH", "schweiz": "CH", "svizzera": "CH", "ch": "CH",
+    "geneva": "CH", "geneve": "CH", "genf": "CH", "zurich": "CH", "bern": "CH",
+    "berne": "CH", "basel": "CH", "lausanne": "CH", "glarus": "CH", "nyon": "CH",
+    "australia": "AU", "au": "AU", "sydney": "AU", "melbourne": "AU",
+    "brisbane": "AU", "perth": "AU", "canberra": "AU", "adelaide": "AU",
+    "new zealand": "NZ", "nz": "NZ", "auckland": "NZ", "wellington": "NZ",
+    "christchurch": "NZ",
+    "united arab emirates": "AE", "uae": "AE", "vereinigte arabische emirate": "AE",
+    "ae": "AE", "dubai": "AE", "abu dhabi": "AE", "sharjah": "AE",
+    # Other European & UN/EU agency host countries/cities (prevents false BE inheritance)
+    "france": "FR", "fr": "FR", "paris": "FR", "strasbourg": "FR", "lyon": "FR",
+    "lille": "FR", "marseille": "FR", "angers": "FR",
+    "netherlands": "NL", "the netherlands": "NL", "nederland": "NL", "nl": "NL",
+    "amsterdam": "NL", "rotterdam": "NL", "the hague": "NL", "den haag": "NL",
+    "utrecht": "NL", "delft": "NL", "eindhoven": "NL", "petten": "NL",
+    "germany": "DE", "deutschland": "DE", "de": "DE", "berlin": "DE", "bonn": "DE",
+    "frankfurt": "DE", "frankfurt am main": "DE", "munich": "DE", "munchen": "DE",
+    "hamburg": "DE", "cologne": "DE", "koln": "DE", "darmstadt": "DE",
+    "denmark": "DK", "dk": "DK", "copenhagen": "DK", "kobenhavn": "DK",
+    "austria": "AT", "osterreich": "AT", "at": "AT", "vienna": "AT", "wien": "AT",
+    "italy": "IT", "italia": "IT", "it": "IT", "rome": "IT", "roma": "IT",
+    "milan": "IT", "milano": "IT", "parma": "IT", "ispra": "IT", "turin": "IT", "torino": "IT",
+    "spain": "ES", "espana": "ES", "es": "ES", "madrid": "ES", "barcelona": "ES",
+    "alicante": "ES", "seville": "ES", "sevilla": "ES", "bilbao": "ES", "vigo": "ES",
+    "portugal": "PT", "pt": "PT", "lisbon": "PT", "lisboa": "PT", "porto": "PT",
+    "ireland": "IE", "ie": "IE", "dublin": "IE",
+    "sweden": "SE", "se": "SE", "stockholm": "SE",
+    "finland": "FI", "fi": "FI", "helsinki": "FI",
+    "norway": "NO", "no": "NO", "oslo": "NO",
+    "poland": "PL", "pl": "PL", "warsaw": "PL", "warszawa": "PL",
+    "czechia": "CZ", "czech republic": "CZ", "cz": "CZ", "prague": "CZ", "praha": "CZ",
+    "hungary": "HU", "hu": "HU", "budapest": "HU",
+    "greece": "GR", "gr": "GR", "athens": "GR", "thessaloniki": "GR", "heraklion": "GR",
+    "romania": "RO", "ro": "RO", "bucharest": "RO", "bucuresti": "RO",
+    "bulgaria": "BG", "bg": "BG", "sofia": "BG",
+    "croatia": "HR", "hr": "HR", "zagreb": "HR",
+    "slovenia": "SI", "si": "SI", "ljubljana": "SI",
+    "slovakia": "SK", "sk": "SK", "bratislava": "SK",
+    "lithuania": "LT", "lt": "LT", "vilnius": "LT",
+    "latvia": "LV", "lv": "LV", "riga": "LV",
+    "estonia": "EE", "ee": "EE", "tallinn": "EE",
+    "malta": "MT", "mt": "MT", "valletta": "MT",
+    "cyprus": "CY", "cy": "CY", "nicosia": "CY",
+    "united kingdom": "GB", "uk": "GB", "gb": "GB", "england": "GB", "scotland": "GB",
+    "london": "GB", "edinburgh": "GB", "cambridge": "GB", "oxford": "GB",
+    # Major Americas / Africa / Asia UN & corporate hubs
+    "united states": "US", "united states of america": "US", "usa": "US", "us": "US",
+    "new york": "US", "washington": "US", "washington dc": "US", "arlington": "US",
+    "boston": "US", "san francisco": "US", "chicago": "US", "atlanta": "US",
+    "canada": "CA", "ca": "CA", "montreal": "CA", "ottawa": "CA", "toronto": "CA", "vancouver": "CA",
+    "brazil": "BR", "br": "BR", "brasilia": "BR", "sao paulo": "BR", "rio de janeiro": "BR",
+    "mexico": "MX", "mx": "MX", "mexico city": "MX", "ciudad de mexico": "MX",
+    "panama": "PA", "panama city": "PA", "chile": "CL", "santiago": "CL",
+    "colombia": "CO", "bogota": "CO", "peru": "PE", "lima": "PE", "argentina": "AR",
+    "kenya": "KE", "nairobi": "KE", "ethiopia": "ET", "addis ababa": "ET",
+    "senegal": "SN", "dakar": "SN", "south africa": "ZA", "johannesburg": "ZA", "pretoria": "ZA",
+    "egypt": "EG", "cairo": "EG", "morocco": "MA", "rabat": "MA", "casablanca": "MA",
+    "rwanda": "RW", "kigali": "RW", "uganda": "UG", "kampala": "UG", "nigeria": "NG",
+    "jordan": "JO", "amman": "JO", "lebanon": "LB", "beirut": "LB",
+    "turkiye": "TR", "turkey": "TR", "istanbul": "TR", "ankara": "TR",
+    "india": "IN", "new delhi": "IN", "mumbai": "IN", "bengaluru": "IN", "bangalore": "IN",
+    "thailand": "TH", "bangkok": "TH", "singapore": "SG", "philippines": "PH", "manila": "PH",
+    "indonesia": "ID", "jakarta": "ID", "vietnam": "VN", "hanoi": "VN",
+    "china": "CN", "beijing": "CN", "shanghai": "CN", "hong kong": "HK",
+    "japan": "JP", "tokyo": "JP", "south korea": "KR", "seoul": "KR", "incheon": "KR",
+    # Remote / Home-based
+    "home based": "GLOBAL", "remote": "GLOBAL", "worldwide": "GLOBAL", "anywhere": "GLOBAL",
 }
+
+# Longer multi-word geographic keys first so "united states" matches before "us"
+_SORTED_GEO_KEYS = [
+    k for k in sorted(_COUNTRY_CODES.keys(), key=lambda x: -len(x))
+    if len(k) >= 3
+]
 
 
 def _country_code(location: str) -> str:
-    tail = fold(location).split(",")[-1].strip()
-    return _COUNTRY_CODES.get(tail, "")
+    if not location:
+        return ""
+    # 1. Check parenthetical country first: "Brussels (Belgium)" -> "belgium"
+    m_paren = re.search(r"\(([^()]{2,40})\)\s*$", location.strip())
+    if m_paren:
+        pf = fold(m_paren.group(1)).strip()
+        if pf in _COUNTRY_CODES:
+            return _COUNTRY_CODES[pf]
+    # 2. Check comma/slash/pipe-separated segments from right to left
+    parts = [fold(seg).strip() for seg in re.split(r"[,/|·•-]+", location) if seg.strip()]
+    for seg in reversed(parts):
+        if seg in _COUNTRY_CODES:
+            return _COUNTRY_CODES[seg]
+    # 3. Word-bounded scan of 3+ char country/city names
+    padded = f" {fold(location)} "
+    for key in _SORTED_GEO_KEYS:
+        if f" {key} " in padded:
+            return _COUNTRY_CODES[key]
+    return ""
 
 
 def _titlecase(text: str) -> str:
@@ -672,6 +1465,24 @@ def _titlecase(text: str) -> str:
 
 def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
     """(postings, adapter_name). Never raises; a bad page yields nothing."""
+    if not html_text or not html_text.strip():
+        return [], "empty"
+
+    # RSS 2.0 / Atom XML feeds (EU Careers RSS, UN Careers RSS, generic RSS)
+    rss_res = _extract_rss_postings(html_text, ctx)
+    if rss_res is not None:
+        rss_posts, rss_name = rss_res
+        out_rss = [
+            p for p in rss_posts
+            if p.title and not is_header_or_hub_title(p.title, p.employer)
+        ]
+        return out_rss, rss_name
+
+    # Skip running HTML parser / find_careers_url on raw JSON payloads
+    stripped = html_text.lstrip()
+    if stripped.startswith(("{", "[")):
+        return [], "json"
+
     try:
         page = H.parse(html_text)
     except Exception:                                          # noqa: BLE001
@@ -679,7 +1490,9 @@ def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
     if not page.anchors and not page.text and not page.ld_json:
         return [], "empty"
 
-    adapter = pick_adapter(page, ctx.base_url, ctx.source.name)
+    adapter = pick_adapter(
+        page, ctx.base_url, ctx.source.name, ctx.source.category
+    )
     if adapter is None:
         return [], "no-adapter"
     try:
@@ -688,7 +1501,9 @@ def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
         return [], f"{adapter.name}-error"
 
     out = []
-    for p in postings[:C.MAX_POSTINGS_PER_SOURCE]:
+    # Keep a generous pool so crawl.py can rank by keyword/seniority relevance
+    # BEFORE slicing to C.MAX_POSTINGS_PER_SOURCE.
+    for p in postings[: max(C.MAX_POSTINGS_PER_SOURCE * 8, 600)]:
         if not p.title or is_header_or_hub_title(p.title, p.employer):
             continue
         if adapter.name == "single":

@@ -105,6 +105,7 @@ class Posting:
     # computed later
     seniority: Seniority = field(default_factory=Seniority)
     fingerprint: str = ""
+    verified: bool = False
 
     @property
     def is_fictional(self) -> bool:

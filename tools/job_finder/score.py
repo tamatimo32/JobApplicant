@@ -107,14 +107,17 @@ def seniority_points(p: Posting) -> tuple[int, list[str]]:
 
 
 def geography_points(p: Posting, sector_remote: bool = False) -> tuple[int, list[str]]:
-    if sector_remote or "remote" in fold(p.location + " " + p.title):
-        return C.REMOTE_POINTS, ["location is remote"]
+    loc_blob = fold(p.location + " " + p.title)
+    if sector_remote or "remote" in loc_blob or "home based" in loc_blob:
+        return C.REMOTE_POINTS, ["location is remote / home-based"]
     if not p.country:
         return C.COUNTRY_POINTS.get(C.ANCHOR_COUNTRY) - 4, ["country unknown"]
     if p.country in C.COUNTRY_POINTS:
         pts = C.COUNTRY_POINTS[p.country]
         note = "anchor country" if p.country == C.ANCHOR_COUNTRY else "in scope"
         return pts, [f"{p.country}: {note}"]
+    if p.country == "EU":
+        return 9, ["EU: European institution scope"]
     return C.OUTSIDE_POINTS, [f"{p.country} is outside the six target countries"]
 
 

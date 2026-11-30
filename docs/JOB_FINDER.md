@@ -98,15 +98,35 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
    | `eightfold` | Eightfold AI PCSX shell (`?domain=` / `pcsxConfig`) | `/api/pcsx/search` + `/api/pcsx/position_details` JSON with full descriptions |
    | `sitemal-xml` | SAP SuccessFactors RMK widget shell (`rmkcdn.successfactors.com` / `/go/...`) | `/sitemal.xml` job feed filtered by brand/country, verified on each SSR `/job/...` detail page |
 
-   For link-based listings (`links`, `eurobrussels`, or JSON-LD stubs without a
-   body), `crawl` opens up to `--max-details` (default 25) candidate URLs per
-   source and checks the destination page for `schema.org/JobPosting` or real
-   job-posting structure (role/responsibilities, profile/requirements,
-   contract/offer, and application instructions in EN/FR/NL/DE). Company
-   headers, generic `/careers` splash pages, closed vacancies and employee
-   testimonial bios are rejected before scoring, while real postings are scored
-   on their full extracted job text. Anything that fails to parse is reported
-   in the "sources this run" table rather than silently dropped.
+   For link-based listings (`links`, `eurobrussels`, `untalent`, `eu-careers`,
+   or JSON-LD stubs without a body), `crawl` ranks candidates by keyword,
+   target geography and junior/intern fit first, then opens up to
+   `--max-details` (default 25) candidate URLs per source and checks the
+   destination page for `schema.org/JobPosting` or real job-posting structure
+   (role/responsibilities, profile/requirements, contract/offer, and
+   application instructions in EN/FR/NL/DE). Official structured endpoints are
+   supported out of the box without a headless browser:
+   - **EU Institutions & Agencies**: official EU Careers RSS (`/node/244/rss_en`)
+     and HTML portal (`/jobs_en`), Council of the EU, Committee of the Regions,
+     EEAS, EEA, and EuroBrussels `eu_institutions` (with EU Staff Regulations
+     grade detection: `AD 5`, `FG IV`, `AST 1–3`, Blue Book/Schuman traineeships
+     vs `AD 8+` senior / `AD 12+` director).
+   - **United Nations & International Organisations**: official UN Careers
+     Inspira RSS (`/jobfeed?language=en`), `robots.txt`-compliant UNTalent SSR
+     feeds (Belgium/Brussels, European environment, global environment
+     internships, UNEP, UNDP, FAO, UNOPS, WFP, UNV), UNICEF PageUp, and UNFCCC
+     Bonn notices (with UN Common System grade detection: `I-1`, `P-1/P-2`,
+     `NO-A/B`, `JPO`, `IPSA-6–8` vs `P-4+` / `D-1/D-2`).
+   - **Enterprise ATS & Career APIs**: Eightfold AI PCSX, SAP SuccessFactors
+     RMK `/sitemal.xml` (`.com` & `.eu`), Recruitee (`/api/offers/`),
+     Jibe/iCIMS (`/api/jobs`), Greenhouse (`/v1/boards/<slug>/jobs`), Remotive,
+     RemoteOK, and XML vacancy sitemaps (`/sitemap/vacancies`).
+
+   `jobfinder.py` automatically rebuilds `google_drive/job_sources_registry.csv`
+   whenever `data/job_finder/listings.csv` or `data/job_sources/*.py` is newer,
+   and `--countries BE` automatically includes EU & UN international
+   institution portals alongside Belgian sources (or use `--countries EU`,
+   `--countries UN`, or `--query eu-careers-all --query un-careers-feed`).
 4. **Deduplicate.** Fingerprint is title + employer + country, folded for
    accents. Not the URL: the same job is routinely published at three URLs.
 5. **Score.** See [SCORING.md](SCORING.md). Additive out of 100, with the
