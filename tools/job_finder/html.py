@@ -24,18 +24,24 @@ _CHROME = {"nav", "footer", "aside"}
 class Anchor:
     href: str
     text: str
+    heading: str = ""
 
 
 @dataclass
 class Page:
     title: str = ""
     h1: str = ""
+    h2: str = ""
     lang: str = ""
     anchors: list[Anchor] = field(default_factory=list)
     text: str = ""
     main_text: str = ""
     ld_json: list[dict] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
+
+
+_HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+_INLINE_HEADING_TAGS = {"strong", "b"}
 
 
 class _Reader(HTMLParser):
@@ -47,8 +53,12 @@ class _Reader(HTMLParser):
         self._in_title = False
         self._in_h1 = False
         self._h1_parts: list[str] = []
+        self._in_h2 = False
+        self._h2_parts: list[str] = []
         self._anchor: Anchor | None = None
-        self._anchor_depth = 0
+        self._anchor_lines: list[str] = []
+        self._anchor_heading_tag: str = ""
+        self._anchor_heading_parts: list[str] = []
         self._ld_buffer: list[str] = []
         self._in_ld = False
         self._text_parts: list[str] = []
@@ -72,14 +82,31 @@ class _Reader(HTMLParser):
         elif tag == "h1" and not self.page.h1 and self._chrome_depth == 0:
             self._in_h1 = True
             self._h1_parts = []
+        elif tag == "h2" and not self.page.h2 and self._chrome_depth == 0:
+            self._in_h2 = True
+            self._h2_parts = []
         elif tag == "a" and a.get("href"):
             self._anchor = Anchor(href=a["href"], text="")
-            self._anchor_depth = 1
+            self._anchor_lines = []
+            self._anchor_heading_tag = ""
+            self._anchor_heading_parts = []
         elif tag == "meta":
             name = a.get("name") or a.get("property") or ""
             content = a.get("content") or ""
             if name and content:
                 self.page.meta[name.lower()] = content
+        if self._anchor is not None and tag != "a":
+            if not self._anchor.heading and not self._anchor_heading_tag:
+                if tag in _HEADING_TAGS:
+                    self._anchor_heading_tag = tag
+                    self._anchor_heading_parts = []
+                elif tag in _INLINE_HEADING_TAGS and not self._anchor.text.strip():
+                    self._anchor_heading_tag = tag
+                    self._anchor_heading_parts = []
+            if tag in _BLOCK:
+                self._anchor_lines.append("\n")
+                if self._anchor.text and not self._anchor.text.endswith(" "):
+                    self._anchor.text += " "
         if tag in _BLOCK:
             self._text_parts.append("\n")
             if self._chrome_depth == 0:
@@ -99,11 +126,38 @@ class _Reader(HTMLParser):
             h1 = re.sub(r"\s+", " ", "".join(self._h1_parts)).strip()
             if h1 and not self.page.h1:
                 self.page.h1 = h1
+        elif tag == "h2" and self._in_h2:
+            self._in_h2 = False
+            h2 = re.sub(r"\s+", " ", "".join(self._h2_parts)).strip()
+            if h2 and not self.page.h2:
+                self.page.h2 = h2
         elif tag == "a" and self._anchor:
             self._anchor.text = re.sub(r"\s+", " ", self._anchor.text).strip()
+            if not self._anchor.heading and self._anchor_lines:
+                lines = [
+                    re.sub(r"\s+", " ", ln).strip()
+                    for ln in "".join(self._anchor_lines).split("\n")
+                ]
+                lines = [ln for ln in lines if ln]
+                if len(lines) >= 2:
+                    self._anchor.heading = lines[0]
             if self._anchor.text:
                 self.page.anchors.append(self._anchor)
             self._anchor = None
+            self._anchor_lines = []
+            self._anchor_heading_tag = ""
+            self._anchor_heading_parts = []
+        elif self._anchor is not None:
+            if tag == self._anchor_heading_tag:
+                h = re.sub(r"\s+", " ", "".join(self._anchor_heading_parts)).strip()
+                if h and not self._anchor.heading:
+                    self._anchor.heading = h
+                self._anchor_heading_tag = ""
+                self._anchor_heading_parts = []
+            if tag in _BLOCK:
+                self._anchor_lines.append("\n")
+                if self._anchor.text and not self._anchor.text.endswith(" "):
+                    self._anchor.text += " "
         if tag in _BLOCK:
             self._text_parts.append("\n")
             if self._chrome_depth == 0:
@@ -121,8 +175,13 @@ class _Reader(HTMLParser):
             self.page.title += data
         if self._in_h1:
             self._h1_parts.append(data)
+        if self._in_h2:
+            self._h2_parts.append(data)
         if self._anchor is not None:
             self._anchor.text += data
+            self._anchor_lines.append(data)
+            if self._anchor_heading_tag:
+                self._anchor_heading_parts.append(data)
         self._text_parts.append(data)
         if self._chrome_depth == 0:
             self._main_parts.append(data)
