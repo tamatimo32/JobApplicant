@@ -59,7 +59,11 @@ def _csv(path: str | None) -> Path:
     if needs_rebuild:
         try:
             import build_job_sources_csv as builder
-            builder.main()
+            # Pass an explicit empty argv: builder.main() parses sys.argv by
+            # default, which here holds jobfinder's own arguments
+            # ("crawl --countries BE") and makes argparse abort before the
+            # registry is ever written.
+            builder.main([])
         except Exception as exc:                              # noqa: BLE001
             if not p.exists():
                 sys.exit(f"registry not found and auto-rebuild failed ({exc}): {p}\n"
