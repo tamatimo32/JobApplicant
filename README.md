@@ -21,6 +21,9 @@ numerically against the reference.
 ```bash
 pip install reportlab pymupdf fonttools pillow      # once
 
+# 0. WHICH CV KIND? `master` (two-column PDF) or `big-companies`
+#    (single-column Google Doc) — see docs/CV_KINDS.md. If the user did
+#    not say which kind, ASK before writing anything. Never guess.
 # 1. read the job description (URL given by the user)
 # 2. copy the template folder
 cp -r applications/_TEMPLATE applications/<YYYY-MM>-<employer>-<role-slug>
@@ -41,6 +44,27 @@ python3 tools/render_letter.py applications/<slug>/letter.<lang>.json \
 
 If `render_cv.py` raises `LayoutOverflow`, the content does not fit on one page.
 **Do not scale the fonts.** Cut a bullet or a line — see "Fitting the page".
+
+---
+
+## CV kinds — ask if not specified
+
+Two CV kinds exist and they are **not** interchangeable
+(full detail in [`docs/CV_KINDS.md`](docs/CV_KINDS.md)):
+
+| Kind | What it is | Produced by |
+| --- | --- | --- |
+| `master` | Two-column CV with sidebar; reproduces `assets/reference/CV_Master_Format.pdf` | `tools/render_cv.py` → single-page PDF |
+| `big-companies` | Single-column clean CV for **big companies** (approved format `Thomas_Chacra_CV_BigCompanies`) | Google Doc duplicated from `TEMPLATE_CV_BigCompanies` in Drive |
+
+**Rule: when the user asks for a CV and does not name the kind, stop and ask
+— `big-companies` or `master`.** The user asked to be asked every time they
+forget to specify; guessing is a mistake. Motivation letters follow the CV
+kind unless told otherwise.
+
+Who does what: **Arena AI** produces CVs and motivation letters (either
+kind). The **private IDE (PyCharm)** runs the job finder
+(`crawl` / `report` / `verify`).
 
 ---
 
@@ -81,6 +105,14 @@ To see the report, add a second configuration with Parameters
 python3 tools/jobfinder.py demo
 python3 tools/jobfinder.py report --run 1 --open
 ```
+
+**First `crawl` after a fresh clone or pull.** `google_drive/` (where the
+registry CSV is written) is git-ignored, so the CSV is missing or older than
+`data/job_sources/*.py`. `crawl` rebuilds it automatically first and prints
+`wrote job_sources_registry.csv: …` — that is expected, not an error.
+(After 2026-12-01 this auto-rebuild no longer aborts with
+`unrecognized arguments: crawl --countries BE`: the builder is called with
+an explicit empty argv.)
 
 **Live preview in the browser.** `serve_report.py` re-renders on every
 refresh, so crawl in one terminal and refresh the page in the other:
@@ -209,19 +241,33 @@ tools/
   fixtures/master_content.json     the master CV's own content, for the test
   fixtures/letter_content.json     the master letter's own text, for the test
 docs/
+  CV_KINDS.md                      the two CV kinds + the ask-first rule
   JOB_FINDER.md                    how the finder works, and its limits
   SCORING.md                       the ranking formula, in full
 data/job_finder/
   demo/                            two page snapshots, so `jobfinder demo` is offline
   opportunities.db                 created on first crawl
 applications/
-  _TEMPLATE/                       empty content file to copy
+  _TEMPLATE/                       copy per job, then fill:
+    content.template.json            CV kind `master`      (render_cv.py)
+    content_bigcompanies.template.md CV kind `big-companies` (Drive Doc)
+    letter.template.json             motivation letter     (render_letter.py)
   2026-11-ulb-enseignement-durabilite/
     content.fr.json                CV for the ULB application
     letter.fr.json                 motivation letter for the same application
     job_description_fr.txt         the posting as it was at the time
   out/                             generated PDFs (git-ignored)
 ```
+
+---
+
+## Google Drive map (names only — share links stay private)
+
+| Drive folder | Holds | Mirrored in the repo |
+| --- | --- | --- |
+| All My Experiences and Master CV + ML | experience sheet, thesis, master formats, live BigCompanies CV, `CV Templates/` (both CV-kind templates) | `assets/reference/*.pdf`, `applications/_TEMPLATE/*` |
+| JobApplicant GitHub Help | job-sources registry (CSV/XLSX/README/summary), crawl results, all-applications tracking | `google_drive/` (git-ignored, auto-built), `data/job_finder/listings.csv` |
+| AppliedJobs | PDFs actually sent to employers | `applications/*/*.pdf` (git-ignored) |
 
 ---
 
