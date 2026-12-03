@@ -53,13 +53,18 @@ updates. Alternatively, use a complete CSV directly, without rebuilding:
 python3 tools/jobfinder.py crawl --csv /path/to/new.csv --countries BE --limit 5
 ```
 
-## One-month posting-date filter
+## Language and four-week posting-date filters
 
-Every generated report hides listings whose posting date is **older than one
-calendar month** at report generation (the cutoff date itself is included).
-For example, on 31 March the cutoff is the last day of February; on 3 December
-it is 3 November. The filter runs before the report limit and also applies to
-excluded listings and highlights. It uses the posting date, not the deadline
+Every generated report hides Dutch- and German-language postings, even under
+"Show excluded". It checks the posting text, falling back to the saved language
+label when the text is inconclusive, so old saved scores need no manual rescore.
+This filters the language of the advert, not merely mentions of Dutch or German.
+
+It also hides listings whose posting date is **more than four weeks (28 days)
+old** at report generation (exactly 28 days old is included).
+For example, on 3 December 2026 the cutoff is 5 November. This is not a calendar
+month. Both filters run before the report limit and also apply to
+excluded listings and highlights. The age filter uses the posting date, not the deadline
 or first-seen date. Listings without a usable posting date are retained and
 labelled `posting date unknown`: their age cannot be determined, so check them
 manually. Sources sometimes supply approximate or missing dates, and some
@@ -71,6 +76,14 @@ the database for history. Database-wide totals and crawl counts can therefore
 include older jobs. Regenerate the report to apply a fresh cutoff to stored
 jobs, even without running another crawl. The same rule applies to saved-page
 imports and demo snapshots, which can eventually yield an empty report.
+
+### What “robots.txt disallows” means
+
+The website publishes crawler-access rules in `/robots.txt`. This message means
+those rules prohibit automated access to the requested URL, so the finder skips
+it rather than bypassing the restriction. It does not mean the vacancy is closed
+or that your setup is broken. Open the source manually in your browser to check
+its vacancies.
 
 ## The shortest path
 
@@ -446,11 +459,14 @@ a wrong call is visible instead of mysterious.
 * **Robots and terms are respected, which costs coverage.** Indeed, Glassdoor
   and Google Jobs are excluded by design, and LinkedIn only runs with your own
   session in `.env`. That is still most of the market.
-* **Dutch-language postings are excluded on purpose** (since 2026-12-03), as
-  are PhD roles, academic internships requiring university enrolment, and
-  anything demanding German: only English and/or French postings are accepted.
-  The report's "Show excluded" toggle lists every removal with its reason; to
-  relax a rule, change `EXCLUDE_IF` in `config.py` and run
-  `python3 tools/jobfinder.py rescore`.
+* **Dutch- and German-language postings are hidden on purpose**, including
+  under "Show excluded". Language detection uses a lightweight text heuristic;
+  short or ambiguous descriptions fall back to the saved language label.
+  PhD roles, academic internships requiring university enrolment, and roles
+  demanding Dutch or German are also excluded. These other exclusions remain
+  available under "Show excluded" when they pass the language and age filters.
+  To relax a scoring exclusion, change `EXCLUDE_IF` in `config.py` and run
+  `python3 tools/jobfinder.py rescore`; report-level language and age filters
+  still apply.
 * **The demo snapshot is a snapshot.** It is two pages captured on 12 November
   2026, kept so the tests and the demo do not depend on the internet.

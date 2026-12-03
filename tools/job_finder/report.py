@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import config as C
 from .model import Breakdown
-from .dates import one_month_ago
+from .dates import four_weeks_ago
 from .store import Store
 
 BAND_TEXT = {name: text for name, _, text in C.BANDS}
@@ -43,16 +43,18 @@ def render(db_path: Path, out_path: Path, *, run_id: int | None = None,
            include_excluded: bool = False, top_n: int = C.TOP_N_FOR_HIGHLIGHTS,
            limit: int = 400, hide_dead: bool = False,
            today: date | None = None) -> Path:
-    cutoff = one_month_ago(today)
+    cutoff = four_weeks_ago(today)
     store = Store(db_path)
     try:
         rows = store.ranked(limit=limit, include_excluded=include_excluded,
-                            new_since_run=run_id, posted_on_or_after=cutoff)
+                            new_since_run=run_id, posted_on_or_after=cutoff,
+                            hidden_languages=("nl", "de"))
         if hide_dead:
             # a dead link is a closed vacancy; keep it in the database, out of view
             rows = [r for r in rows if (r.get("link_status") or "") != "gone"]
         excluded_rows = store.ranked(limit=200, include_excluded=True,
-                                     new_since_run=run_id, posted_on_or_after=cutoff)
+                                     new_since_run=run_id, posted_on_or_after=cutoff,
+                                     hidden_languages=("nl", "de"))
         excluded_rows = [r for r in excluded_rows if r["excluded"]]
         stats = store.stats()
 
@@ -146,8 +148,9 @@ def _header(title, rows, stats, bands, run_id, cutoff) -> str:
     <p class="lede">{stats['scored']} postings scored out of 100 on skills,
     seniority, location, language, employer and freshness. {len(rows)} are
     shown here; the top block is what to read first, everything below can be
-    filtered. Postings dated before {cutoff.isoformat()} (one calendar month
-    before this report was generated) are hidden, including from excluded
+    filtered. Dutch- and German-language postings are hidden. Postings dated
+    before {cutoff.isoformat()} (four weeks / 28 days before this report was
+    generated) are hidden, including from excluded
     results. Undated or unparseable postings remain visible with an unknown
     date. Regenerate the report to refresh the cutoff.</p>
     <div class="chips">{chips}</div>
@@ -364,7 +367,10 @@ def _sources_section(health: list[dict]) -> str:
 <section class="wrap sources">
   <h2>Sources this run <small>{ok} of {len(health)} answered</small></h2>
   <p class="note">A source that errors is not a dead end, it is a note to check
-  by hand. Blocked means robots.txt said no, and that is respected.</p>
+  by hand. “robots.txt disallows” means the website’s crawler rules prohibit
+  automated access to that URL, so the finder skips it. This is not a closed
+  vacancy or a problem with your setup. You can open the site manually in your
+  browser; the finder does not bypass the restriction.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Source</th><th>Adapter</th><th>Postings</th><th>Result</th></tr></thead>
     <tbody>{rows}</tbody>
@@ -385,11 +391,11 @@ def _method_section() -> str:
              "Belgium 15, Luxembourg 13, Switzerland 11, UAE 10, Australia and "
              "New Zealand 9, remote 12"),
             ("Language", C.MAX_LANGUAGE,
-             "English and French 10, Dutch 3, German 1"),
+             "English and French 10; Dutch and German adverts are hidden"),
             ("Employer type", C.MAX_EMPLOYER,
              "small consultancies and energy or water utilities score highest"),
             ("Freshness", C.MAX_FRESHNESS,
-             "linear from 8 points today to 0 at 60 days"),
+             "age-based points; adverts older than 28 days are hidden"),
             ("Penalties", -25,
              "unpaid, commission-only, senior wording, fluent Dutch or German, "
              "deadline passed"),

@@ -118,11 +118,12 @@ class DateTest(unittest.TestCase):
         self.assertEqual(dates.parse_date("4 January", self.today),
                          date(2027, 1, 4))
 
-    def test_one_month_cutoff_clamps_month_ends_and_years(self):
-        self.assertEqual(dates.one_month_ago(date(2026, 12, 3)), date(2026, 11, 3))
-        self.assertEqual(dates.one_month_ago(date(2026, 3, 31)), date(2026, 2, 28))
-        self.assertEqual(dates.one_month_ago(date(2024, 3, 31)), date(2024, 2, 29))
-        self.assertEqual(dates.one_month_ago(date(2026, 1, 15)), date(2025, 12, 15))
+    def test_four_week_cutoff_across_months_leap_years_and_years(self):
+        self.assertEqual(dates.four_weeks_ago(date(2026, 12, 3)), date(2026, 11, 5))
+        self.assertEqual(dates.four_weeks_ago(date(2026, 3, 31)), date(2026, 3, 3))
+        self.assertEqual(dates.four_weeks_ago(date(2024, 3, 15)), date(2024, 2, 16))
+        self.assertEqual(dates.four_weeks_ago(date(2026, 3, 15)), date(2026, 2, 15))
+        self.assertEqual(dates.four_weeks_ago(date(2026, 1, 15)), date(2025, 12, 18))
 
     def test_posting_date_requires_an_explicit_label(self):
         self.assertEqual(dates.parse_posted_date("Posted: 2026-11-05\nDeadline: 2026-12-30", self.today),
@@ -800,8 +801,8 @@ class ReportFreshnessFilterTest(unittest.TestCase):
             today = date(2026, 12, 3)
             index = KeywordIndex(CORE)
             items = [
-                ("Old item", date(2026, 11, 2), False),
-                ("Boundary item", date(2026, 11, 3), False),
+                ("Old item", date(2026, 11, 4), False),
+                ("Boundary item", date(2026, 11, 5), False),
                 ("Recent item", date(2026, 12, 1), False),
                 ("Unknown item", None, False),
                 ("Bad date item", None, False),
@@ -821,7 +822,7 @@ class ReportFreshnessFilterTest(unittest.TestCase):
             store.con.commit()
             store.finish_run(run, 1, len(items), len(items))
             # Older jobs still exist, and filtering occurs before LIMIT.
-            limited = store.ranked(limit=1, posted_on_or_after=dates.one_month_ago(today))
+            limited = store.ranked(limit=1, posted_on_or_after=dates.four_weeks_ago(today))
             self.assertNotEqual(limited[0]["title"], "Old item")
             self.assertEqual(store.stats()["postings"], len(items))
             store.close()
@@ -835,7 +836,7 @@ class ReportFreshnessFilterTest(unittest.TestCase):
                           "Bad date item", "Recent excluded item"):
                 self.assertIn(title, html)
             self.assertIn("posting date unknown", html)
-            self.assertIn("2026-11-03", html)
+            self.assertIn("2026-11-05", html)
             # Generating a new report applies the new date even without a crawl.
             later = report.render(db, Path(tmp) / "later.html", run_id=run,
                                   today=date(2027, 1, 4)).read_text()

@@ -485,6 +485,12 @@ def detect_language(text: str, html_lang: str = "", fallback: str = "") -> str:
     return fallback
 
 
+def posting_language(description: str, language: str = "") -> str:
+    """Prefer actual posting text to an adapter's possibly inherited label."""
+    return detect_language(
+        description or "", fallback=(language or "").strip().lower()[:2])
+
+
 def match_job_signals(text: str) -> tuple[dict[str, list[str]], bool]:
     """Match generic job-posting phrases across the four structural buckets."""
     folded = fold(text[:10000])

@@ -10,6 +10,7 @@ import re
 from datetime import date
 
 from . import config as C
+from .content import posting_language
 from .model import Breakdown, Keyword, Posting, Source, fold
 from .seniority import detect
 
@@ -425,6 +426,7 @@ def score(posting: Posting, source: Source | None, index: KeywordIndex,
     # always re-detect: an adapter may have run before the description was
     # filled in, and seniority is what decides the exclusions
     posting.seniority = detect(posting.title, posting.description)
+    posting.language = posting_language(posting.description, posting.language)
 
     b = Breakdown()
     hits = index.match(posting)
