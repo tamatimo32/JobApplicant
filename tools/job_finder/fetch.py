@@ -138,7 +138,8 @@ class Fetcher:
         if not self._allowed(url):
             self.stats["blocked"] += 1
             return Response(url=url, status=0, text="",
-                            error="robots.txt disallows")
+                            error="robots.txt disallows automated access to this URL; "
+                                  "open the site manually")
 
         host = urllib.parse.urlsplit(url).netloc
         wait = self.delay - (time.time() - self._last_hit.get(host, 0))
@@ -229,7 +230,8 @@ class Fetcher:
         if not self._allowed(url):
             self.stats["blocked"] += 1
             return Response(url=url, status=0, text="",
-                            error="robots.txt disallows")
+                            error="robots.txt disallows automated access to this URL; "
+                                  "open the site manually")
 
         parts = urllib.parse.urlsplit(url)
         host = parts.netloc

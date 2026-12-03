@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import calendar
 import re
 from datetime import date, datetime, timedelta
 
@@ -158,9 +157,6 @@ def stamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
-def one_month_ago(today: date | None = None) -> date:
-    """Calendar-month cutoff, clamped to the last day of shorter months."""
-    today = today or date.today()
-    year = today.year if today.month > 1 else today.year - 1
-    month = today.month - 1 if today.month > 1 else 12
-    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+def four_weeks_ago(today: date | None = None) -> date:
+    """Inclusive posting-date cutoff: exactly 28 days, not a calendar month."""
+    return (today or date.today()) - timedelta(weeks=4)

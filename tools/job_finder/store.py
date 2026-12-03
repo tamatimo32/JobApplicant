@@ -14,6 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .model import Breakdown, Posting
+from .content import posting_language
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS postings (
@@ -223,7 +224,8 @@ class Store:
     def ranked(self, limit: int | None = None, include_excluded: bool = False,
                new_since_run: int | None = None,
                include_inactive: bool = False,
-               posted_on_or_after: date | None = None) -> list[dict]:
+               posted_on_or_after: date | None = None,
+               hidden_languages: tuple[str, ...] = ()) -> list[dict]:
         """Scored postings, best first.
 
         ``include_inactive=False`` (the default) drops anything the last crawl
@@ -231,6 +233,8 @@ class Store:
         it forever is how a report fills up with dead links. If a posting-date
         cutoff is supplied, older dated rows are hidden; unknown or malformed
         dates are retained because their age cannot be established.
+        ``hidden_languages`` checks description text as well as saved labels,
+        even for old scores, and runs before LIMIT and excluded-result toggles.
         """
         where = ["1=1"]
         params: list = []
@@ -241,6 +245,13 @@ class Store:
         if posted_on_or_after is not None:
             where.append("(date(p.posted) IS NULL OR date(p.posted) >= ?)")
             params.append(posted_on_or_after.isoformat())
+        if hidden_languages:
+            self.con.create_function("posting_language", 2, posting_language,
+                                     deterministic=True)
+            placeholders = ",".join("?" for _ in hidden_languages)
+            where.append("posting_language(p.description, p.language) "
+                         f"NOT IN ({placeholders})")
+            params.extend(hidden_languages)
         sql = f"""
             SELECT p.*,
                    s.total, s.band,
