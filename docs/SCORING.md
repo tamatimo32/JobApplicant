@@ -128,7 +128,12 @@ accepted.** A posting written in Dutch or German is excluded outright, a
 posting that *demands* Dutch or German is excluded (−10 / −4 still apply to
 the arithmetic so the reason line stays honest), and "fluent in English and
 French or Dutch" is not a demand — Dutch listed as an alternative to an
-accepted language does not exclude. Unknown language stays at 8 points.
+accepted language does not exclude. Recognised mandatory languages beyond these
+(such as Greek, Spanish or Arabic) now exclude too, with −10 points per language.
+The check is separate from the language the advert is written in; "Excellent
+written and verbal English and Greek" requires Greek even in an English advert.
+Optional skills and accepted alternatives do not exclude. Unknown advert language
+stays at 8 points.
 
 ## 5. Employer type, 12 points
 
@@ -204,9 +209,15 @@ organisation. On 2026-12-03 the applicant's standing rules added five more:
    internships are open without enrolment.
 4. **English and/or French only** — anything in another language, as written
    in the posting, is out.
-5. Every one of these prints its reason on the card, and the report's "Show
-   excluded" toggle lists what was removed — a ranking that silently hides
-   things is worse than no ranking.
+5. **Other mandatory languages**: recognised languages beyond English/French
+   (Greek, Spanish, Arabic, etc.) also exclude, unless optional, negated or an
+   alternative satisfiable in English/French.
+
+Scoring records exclusion reasons for auditing. Reports additionally hide
+Dutch/German adverts, recognised non-English/French language requirements, and
+jobs without a usable publication date within 28 days. These report filters
+also apply to "Show excluded" and to previously saved scores, before limits;
+the hidden records remain available in the database.
 
 Scores are stored at crawl time, so after changing a rule run
 `python3 tools/jobfinder.py rescore` to re-judge everything already in the

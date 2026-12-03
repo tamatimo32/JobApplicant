@@ -615,6 +615,45 @@ def _best_title(page: H.Page, candidate_title: str, employer: str) -> str:
     return ""
 
 
+def page_posted_date(page: H.Page, today: Optional[date] = None) -> Optional[date]:
+    """Publication evidence, never a modification, footer or arbitrary body date."""
+    for key in ("article:published_time", "datepublished", "date", "pubdate",
+                "publishdate", "dc.date.issued"):
+        parsed = parse_date(page.meta.get(key, ""), today)
+        if parsed:
+            return parsed
+    for item in page.ld_json:
+        types = item.get("@type", [])
+        types = types if isinstance(types, list) else [types]
+        if any(t in {"Article", "BlogPosting", "NewsArticle", "WebPage"} for t in types):
+            parsed = parse_date(str(item.get("datePublished") or ""), today)
+            if parsed:
+                return parsed
+    for value in page.publication_times:
+        parsed = parse_date(value, today)
+        if parsed:
+            return parsed
+    body = page.main_text or page.text or ""
+    labelled = parse_posted_date(body[:2500], today)
+    if labelled:
+        return labelled
+    # WordPress-style articles put a bare full date immediately after the H1.
+    # Require a complete date on its own line near that heading, not a date
+    # elsewhere in requirements or copyright notices.
+    lines = [line.strip() for line in body.splitlines() if line.strip()]
+    heading = next((i for i, line in enumerate(lines[:20])
+                    if page.h1 and fold(line) == fold(page.h1)), None)
+    if heading is not None:
+        for line in lines[heading+1:heading+5]:
+            if re.fullmatch(r"(?:[A-Za-zÀ-ÿ.]+ \d{1,2},? \d{4}|"
+                            r"\d{1,2} [A-Za-zÀ-ÿ.]+ \d{4}|"
+                            r"\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{4})", line):
+                parsed = parse_date(line, today)
+                if parsed:
+                    return parsed
+    return None
+
+
 def evaluate_job_page(page: H.Page, *, base_url: str = "",
                       candidate_title: str = "", employer: str = "",
                       fallback_lang: str = "",
@@ -658,7 +697,8 @@ def evaluate_job_page(page: H.Page, *, base_url: str = "",
             location=chosen_ld.get("location") or page.meta.get("og:locality", ""),
             language=lang,
             salary=chosen_ld.get("salary") or "",
-            posted=parse_date(chosen_ld.get("date_posted", ""), today),
+            posted=(parse_date(chosen_ld.get("date_posted", ""), today)
+                    or page_posted_date(page, today)),
             deadline=parse_date(chosen_ld.get("valid_through", ""), today),
             matched_categories=["jsonld"],
             matched_signals=["schema.org/JobPosting"],
@@ -711,7 +751,7 @@ def evaluate_job_page(page: H.Page, *, base_url: str = "",
         employer=resolved_emp,
         location=resolved_loc,
         language=lang,
-        posted=parse_posted_date(body[:2500], today),
+        posted=page_posted_date(page, today),
         deadline=deadline,
         matched_categories=cats,
         matched_signals=signals,

@@ -64,6 +64,10 @@ def parse_date(text: str, today: date | None = None) -> date | None:
     if m and _month(m.group(2)):
         return _safe(int(m.group(3)), _month(m.group(2)), int(m.group(1)))
 
+    m = _MON_D_Y.search(low)
+    if m and _month(m.group(1)):
+        return _safe(int(m.group(3)), _month(m.group(1)), int(m.group(2)))
+
     m = _DMON.search(low)
     if m and _month(m.group(2)):
         mo, d = _month(m.group(2)), int(m.group(1))
@@ -72,10 +76,6 @@ def parse_date(text: str, today: date | None = None) -> date | None:
         if guess and (today - guess).days > 183:
             guess = _safe(today.year + 1, mo, d)
         return guess
-
-    m = _MON_D_Y.search(low)
-    if m and _month(m.group(1)):
-        return _safe(int(m.group(3)), _month(m.group(1)), int(m.group(2)))
 
     for pattern, unit in _REL:
         m = pattern.search(low)

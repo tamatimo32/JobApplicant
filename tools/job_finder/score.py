@@ -11,6 +11,7 @@ from datetime import date
 
 from . import config as C
 from .content import posting_language
+from .language_requirements import required_other_languages
 from .model import Breakdown, Keyword, Posting, Source, fold
 from .seniority import detect
 
@@ -367,12 +368,18 @@ def penalties_for(p: Posting, breakdown_level: str) -> tuple[int, list[str], lis
         hit("unpaid", "unpaid position")
     if _COMMISSION.search(blob):
         hit("commission_only", "commission-only or freelance-only", "commission_only")
-    if _requires_dutch(blob):
+    required_languages = required_other_languages(p.title, p.description)
+    if _requires_dutch(blob) or "Dutch" in required_languages:
         hit("dutch_required", "Dutch required (only English/French accepted)",
             "dutch_required")
-    if _requires_german(blob):
+    if _requires_german(blob) or "German" in required_languages:
         hit("german_required", "German required (only English/French accepted)",
             "german_required")
+    for language in required_languages:
+        if language not in {"Dutch", "German"}:  # handled by the original gates
+            hit("other_language_required",
+                f"{language} required (only English/French accepted)",
+                "other_language_required")
     if _is_phd(fold(p.title), blob):
         hit("phd", "PhD / doctoral role", "phd")
     if _is_academic_intern(fold(p.title), blob):

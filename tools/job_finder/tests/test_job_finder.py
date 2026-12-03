@@ -664,7 +664,8 @@ class ProvenanceTest(unittest.TestCase):
                         "en", "env_consulting", "sme", "open", "high", 1,
                         "yes", "")
         for i, via in enumerate(via_values):
-            p = a_posting(title=f"Junior Carbon Analyst {i}", url=f"https://x/{i}")
+            p = a_posting(title=f"Junior Carbon Analyst {i}", url=f"https://x/{i}",
+                          posted=date.today())
             p.fingerprint = fingerprint(p.title, p.employer, p.country)
             p.discovered_via = via
             store.upsert(p, run)
@@ -750,7 +751,8 @@ class LinkCheckTest(unittest.TestCase):
             store = Store(db)
             run = store.start_run("r")
             for i, status in enumerate(["ok", "gone"]):
-                p = a_posting(title=f"Analyst {i}", url=f"https://x/{i}")
+                p = a_posting(title=f"Analyst {i}", url=f"https://x/{i}",
+                              posted=date.today())
                 p.fingerprint = fingerprint(p.title, p.employer, p.country)
                 store.upsert(p, run)
                 store.save_score(p.fingerprint, score(p, None, KeywordIndex(CORE),
@@ -777,7 +779,8 @@ class ReportTest(unittest.TestCase):
                             "yes", "")
             for i, title in enumerate(["Junior Carbon Analyst",
                                        "Senior Climate Director"]):
-                p = a_posting(title=title, url=f"https://x/{i}")
+                p = a_posting(title=title, url=f"https://x/{i}",
+                              posted=date.today())
                 p.fingerprint = fingerprint(p.title, p.employer, p.country)
                 store.upsert(p, run)
                 store.save_score(p.fingerprint, score(p, source, index,
@@ -793,7 +796,7 @@ class ReportTest(unittest.TestCase):
 
 
 class ReportFreshnessFilterTest(unittest.TestCase):
-    def test_report_filters_before_limit_and_retains_unknown_dates(self):
+    def test_report_filters_before_limit_and_hides_unknown_dates(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "test.db"
             store = Store(db)
@@ -832,16 +835,17 @@ class ReportFreshnessFilterTest(unittest.TestCase):
             html = out.read_text()
             self.assertNotIn("Old item", html)
             self.assertNotIn("Old excluded item", html)
-            for title in ("Boundary item", "Recent item", "Unknown item",
-                          "Bad date item", "Recent excluded item"):
+            for title in ("Boundary item", "Recent item", "Recent excluded item"):
                 self.assertIn(title, html)
-            self.assertIn("posting date unknown", html)
+            for title in ("Unknown item", "Bad date item"):
+                self.assertNotIn(title, html)
+            self.assertIn("age cannot be verified", html)
             self.assertIn("2026-11-05", html)
             # Generating a new report applies the new date even without a crawl.
             later = report.render(db, Path(tmp) / "later.html", run_id=run,
                                   today=date(2027, 1, 4)).read_text()
             self.assertNotIn("Boundary item", later)
-            self.assertIn("Unknown item", later)
+            self.assertNotIn("Unknown item", later)
 
 
 class DemoCommandTest(unittest.TestCase):
@@ -1263,7 +1267,8 @@ class DeletePostingsServerTest(unittest.TestCase):
             index = KeywordIndex(CORE)
             fps = []
             for i, title in enumerate(["Junior Carbon Analyst", "ESG Data Analyst"]):
-                p = a_posting(title=title, url=f"https://example.org/jobs/{i}")
+                p = a_posting(title=title, url=f"https://example.org/jobs/{i}",
+                              posted=date.today())
                 p.fingerprint = fingerprint(p.title, p.employer, p.country)
                 fps.append(p.fingerprint)
                 store.upsert(p, run)

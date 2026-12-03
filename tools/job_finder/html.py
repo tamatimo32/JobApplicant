@@ -39,6 +39,7 @@ class Page:
     main_text: str = ""
     ld_json: list[dict] = field(default_factory=list)
     meta: dict[str, str] = field(default_factory=dict)
+    publication_times: list[str] = field(default_factory=list)
 
 
 _HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
@@ -101,6 +102,11 @@ class _Reader(HTMLParser):
             content = a.get("content") or ""
             if name and content:
                 self.page.meta[name.lower()] = content
+        if tag == "time" and self._chrome_depth == 0 and not self._skip_depth:
+            marker = " ".join((a.get("class") or "", a.get("itemprop") or ""))
+            if (a.get("datetime") and not re.search(r"modified|updated", marker, re.I)
+                    and re.search(r"published|entry-date|datePublished|datePosted", marker, re.I)):
+                self.page.publication_times.append(a["datetime"])
         if self._anchor is not None and tag != "a":
             if not self._anchor.heading and not self._anchor_heading_tag:
                 if tag in _HEADING_TAGS:
@@ -226,7 +232,8 @@ class _Reader(HTMLParser):
         main = "".join(self._main_parts)
         main = re.sub(r"[ \t\r\xa0]+", " ", main)
         main = re.sub(r"\n\s*\n+", "\n", main).strip()
-        self.page.main_text = main if len(main) >= 80 else self.page.text
+        # Do not reintroduce footer/sidebar dates on short pages.
+        self.page.main_text = main or self.page.text
 
 
 def parse(html: str) -> Page:

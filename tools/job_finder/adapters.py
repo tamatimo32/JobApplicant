@@ -30,6 +30,7 @@ from .content import (
     _norm_url,
     clean_title as _clean_title,
     detect_language,
+    page_posted_date,
     evaluate_job_page,
     has_role_word,
     is_error_page_url,
@@ -384,7 +385,8 @@ class JsonLdAdapter:
 
     def parse(self, page: H.Page, ctx: Context) -> list[Posting]:
         out: list[Posting] = []
-        for item in H.job_postings(page, ctx.base_url):
+        items = H.job_postings(page, ctx.base_url)
+        for item in items:
             emp = item["employer"] or ctx.source.name
             title = _clean_title(item["title"], emp)
             if not title or is_header_or_hub_title(title, emp):
@@ -405,7 +407,9 @@ class JsonLdAdapter:
                 language=(lang or "")[:2],
                 salary=item["salary"],
                 description=desc,
-                posted=parse_date(item["date_posted"], ctx.today),
+                posted=(parse_date(item["date_posted"], ctx.today)
+                        or (page_posted_date(page, ctx.today)
+                            if len(items) == 1 else None)),
                 deadline=parse_date(item["valid_through"], ctx.today),
                 source_id=ctx.source.id,
                 source_name=ctx.source.name,

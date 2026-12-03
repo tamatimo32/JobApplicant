@@ -148,6 +148,12 @@ arithmetic for each posting is printed in the report, so a wrong ranking is
 visible rather than mysterious. Full write-up in `docs/JOB_FINDER.md`, the
 formula in `docs/SCORING.md`.
 
+Reports hide Dutch/German adverts and recognised mandatory languages beyond
+English/French (including Greek). They also hide jobs older than 28 days or with
+unknown publication dates. These checks apply to saved jobs when the report is
+regenerated, including "Show excluded"; records are retained for history. Recrawl
+to recover publication metadata missing from older saved records.
+
 Two things it will not do: scrape Indeed or Glassdoor (their terms forbid
 it), and decide for you. It ranks; you read the top twelve. LinkedIn is the
 exception that needs your say-so: put your own session cookie in `.env`
