@@ -476,3 +476,64 @@ def crawl(sources: list[Source], keywords: list[Keyword], store: Store,
     store.finish_run(run_id, report.fetched, report.new, report.kept,
                      notes=f"adapters: {fetcher.stats}")
     return report
+
+
+def rescore_all(store: Store, keywords: list[Keyword],
+                sources: list[Source], today: date | None = None) -> dict:
+    """Re-score every stored posting with the current rules, no re-crawl.
+
+    Scores are computed at crawl time and stored, so changing a rule in
+    ``config.py`` or ``score.py`` does nothing to postings already in the
+    database until they are re-scored. This reloads each posting, re-runs
+    ``score()`` (which re-detects seniority and applies the current
+    exclusions), and writes the new breakdown back. Returns counts:
+    ``{"total", "excluded", "newly_excluded", "newly_kept"}``.
+    """
+    import json as _json
+
+    today = today or date.today()
+    index = KeywordIndex(keywords)
+    by_id = {s.id: s for s in sources}
+    rows = store.con.execute("SELECT * FROM postings").fetchall()
+    before = {r["fingerprint"]: bool(r["excluded"]) for r in store.con.execute(
+        "SELECT fingerprint, excluded FROM scores").fetchall()}
+
+    newly_excluded = newly_kept = 0
+    for r in rows:
+        def _d(value):
+            try:
+                return date.fromisoformat(value) if value else None
+            except ValueError:
+                return None
+
+        try:
+            tags = _json.loads(r["tags"] or "[]")
+        except (ValueError, TypeError):
+            tags = []
+        p = Posting(
+            url=r["url"], title=r["title"], employer=r["employer"] or "",
+            country=r["country"] or "", location=r["location"] or "",
+            language=r["language"] or "", salary=r["salary"] or "",
+            posted=_d(r["posted"]), deadline=_d(r["deadline"]),
+            description=r["description"] or "", tags=tags,
+            source_id=r["source_id"] or "", source_name=r["source_name"] or "",
+            adapter=r["adapter"] or "",
+            discovered_via=r["discovered_via"] or "crawl",
+            fingerprint=r["fingerprint"],
+        )
+        b = score(p, by_id.get(p.source_id), index, today)
+        store.save_score(p.fingerprint, b)
+        store.con.execute(
+            "UPDATE postings SET seniority=?, seniority_years=? "
+            "WHERE fingerprint=?",
+            (p.seniority.level, p.seniority.years, p.fingerprint))
+        was = before.get(p.fingerprint, False)
+        if b.excluded and not was:
+            newly_excluded += 1
+        elif was and not b.excluded:
+            newly_kept += 1
+    store.con.commit()
+    excluded_now = int(store.con.execute(
+        "SELECT COUNT(*) FROM scores WHERE excluded=1").fetchone()[0])
+    return {"total": len(rows), "excluded": excluded_now,
+            "newly_excluded": newly_excluded, "newly_kept": newly_kept}

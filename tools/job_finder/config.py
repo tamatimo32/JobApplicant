@@ -153,8 +153,11 @@ PENALTY = {
     "commission_only": -15,
     "senior_title": -8,      # "Senior"/"Head"/"Lead" in the title
     "years_over_reach": -12,
-    "dutch_required": -10,
-    "german_required": -4,
+    "dutch_required": -10,   # Dutch demanded: excluded, see EXCLUDE_IF
+    "german_required": -4,   # German demanded: excluded, see EXCLUDE_IF
+    "phd": -25,              # PhD / doctoral role: excluded, see EXCLUDE_IF
+    "academic_internship": -15,  # internship requiring university enrolment
+    "non_en_fr": -15,        # posting written in a language other than EN/FR
     "outside_scope": -6,
     "deadline_passed": -25,  # almost certainly gone; kept only for the archive
     "staffing_agency": -4,   # second-hand postings hide the real employer
@@ -162,11 +165,22 @@ PENALTY = {
 }
 
 # Hard exclusions: not "scored low", removed. Each must be defensible.
+# The first four are the original set. The last five are the applicant's
+# standing rules (2026-12-03): no PhDs, no obligatory Dutch, no academic
+# internships that require university enrolment, and only English/French
+# postings. A posting that hits one of these is hidden from the main list
+# and visible only under the report's "Show excluded" toggle, with the
+# reason printed, so the rule can be argued with.
 EXCLUDE_IF = {
     "commission_only": True,
     "deadline_passed": True,
     "seniority_exec": True,
     "years_over_reach": True,
+    "phd": True,
+    "dutch_required": True,
+    "german_required": True,
+    "academic_internship": True,
+    "non_en_fr": True,
 }
 
 # --------------------------------------------------------------------------- #

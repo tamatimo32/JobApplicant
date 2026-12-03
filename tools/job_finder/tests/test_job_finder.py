@@ -219,6 +219,188 @@ class ScoreTest(unittest.TestCase):
         self.assertGreater(be.total, uk.total)
 
 
+class EligibilityGateTest(unittest.TestCase):
+    """The applicant's standing rules (2026-12-03), enforced as exclusions.
+
+    1. no PhD / doctoral roles;
+    2. no obligatory Dutch;
+    3. no academic internships that require university enrolment;
+    4. only postings in English and/or French.
+    """
+
+    def setUp(self):
+        self.index = KeywordIndex(CORE)
+        self.today = date(2026, 12, 3)
+
+    def verdict(self, **kw):
+        return score(a_posting(**kw), None, self.index, self.today)
+
+    # -- 1. PhD ------------------------------------------------------------
+    def test_phd_title_is_excluded(self):
+        b = self.verdict(title="PhD Researcher in Energy Systems",
+                         description="Join our doctoral programme.")
+        self.assertTrue(b.excluded)
+        self.assertIn("PhD", b.exclude_reason)
+
+    def test_doctoral_candidate_is_excluded(self):
+        b = self.verdict(title="Doctoral Candidate — Machine Learning")
+        self.assertTrue(b.excluded)
+
+    def test_postdoc_is_excluded(self):
+        b = self.verdict(title="Postdoctoral Fellow",
+                         description="Position: postdoc in climate policy.")
+        self.assertTrue(b.excluded)
+
+    def test_phd_preferred_is_not_excluded(self):
+        b = self.verdict(title="Data Scientist",
+                         description="PhD preferred but not required; "
+                                     "MSc holders welcome.")
+        self.assertFalse(b.excluded)
+
+    def test_no_phd_required_is_not_excluded(self):
+        b = self.verdict(title="Policy Analyst",
+                         description="No PhD required, a Master's is enough.")
+        self.assertFalse(b.excluded)
+
+    def test_masters_or_phd_is_not_excluded(self):
+        b = self.verdict(title="Research Analyst",
+                         description="Master's or PhD required for this "
+                                     "position.")
+        self.assertFalse(b.excluded)
+
+    # -- 2. Dutch ----------------------------------------------------------
+    def test_fluent_dutch_required_is_excluded(self):
+        b = self.verdict(title="Marketing Manager",
+                         description="Fluent Dutch required; English and "
+                                     "French are a plus.")
+        self.assertTrue(b.excluded)
+        self.assertIn("Dutch", b.exclude_reason)
+
+    def test_dutch_before_the_requirement_word_is_excluded(self):
+        b = self.verdict(title="Office Coordinator",
+                         description="Dutch (C1) is mandatory for this role.")
+        self.assertTrue(b.excluded)
+
+    def test_dutch_adjective_form_is_excluded(self):
+        b = self.verdict(title="Account Manager",
+                         description="Je moet vloeiend Nederlands spreken.")
+        self.assertTrue(b.excluded)
+
+    def test_nederlandstalig_profile_is_excluded(self):
+        b = self.verdict(title="Sales Advisor",
+                         description="Nederlandstalig profiel gevraagd.")
+        self.assertTrue(b.excluded)
+
+    def test_dutch_not_required_is_not_excluded(self):
+        b = self.verdict(title="Junior Consultant",
+                         description="English required; Dutch is not required.")
+        self.assertFalse(b.excluded)
+
+    def test_dutch_as_one_of_several_languages_is_not_excluded(self):
+        # Elia phrasing: English (or French) already satisfies it
+        b = self.verdict(
+            title="Junior Energy Transition Analyst",
+            description="Master's degree; fluent in English and French "
+                        "or Dutch.")
+        self.assertFalse(b.excluded)
+
+    def test_accepted_language_named_before_dutch_is_not_excluded(self):
+        b = self.verdict(title="Consultant",
+                         description="English or Dutch required for this "
+                                     "role.")
+        self.assertFalse(b.excluded)
+
+    def test_fluent_or_native_still_requires_dutch(self):
+        b = self.verdict(title="Account Manager",
+                         description="Fluent or native Dutch speaker.")
+        self.assertTrue(b.excluded)
+
+    def test_previous_sentence_with_a_language_does_not_save_it(self):
+        b = self.verdict(title="Analyst",
+                         description="English or French is a plus. Dutch "
+                                     "required for the team.")
+        self.assertTrue(b.excluded)
+
+    def test_german_required_is_excluded(self):
+        b = self.verdict(title="Key Account Manager",
+                         description="Fluent German required.")
+        self.assertTrue(b.excluded)
+        self.assertIn("German", b.exclude_reason)
+
+    def test_german_as_an_asset_is_not_excluded(self):
+        b = self.verdict(title="Engineer",
+                         description="German is a plus but not required.")
+        self.assertFalse(b.excluded)
+
+    # -- 3. academic internships -------------------------------------------
+    def test_academic_internship_in_the_title_is_excluded(self):
+        b = self.verdict(
+            title="Academic Internship — Circular Economy",
+            description="Internship for students enrolled at university.")
+        self.assertTrue(b.excluded)
+        self.assertIn("enrolment", b.exclude_reason)
+
+    def test_afstudeerstage_is_excluded(self):
+        b = self.verdict(title="Afstudeerstage Data Analytics",
+                         description="Stage van 3 maanden voor studenten.")
+        self.assertTrue(b.excluded)
+
+    def test_internship_requiring_enrolment_is_excluded(self):
+        b = self.verdict(
+            title="R&D Intern",
+            description="You must be enrolled in a university programme "
+                        "to apply.")
+        self.assertTrue(b.excluded)
+
+    def test_compulsory_credit_internship_is_excluded(self):
+        b = self.verdict(title="Research Intern",
+                         description="Compulsory internship, ECTS credit "
+                                     "awarded.")
+        self.assertTrue(b.excluded)
+
+    def test_internship_open_to_graduates_is_not_excluded(self):
+        b = self.verdict(title="Finance Intern",
+                         description="Full-time internship for graduates, "
+                                     "permanent contract after.")
+        self.assertFalse(b.excluded)
+
+    def test_no_enrolment_required_is_not_excluded(self):
+        b = self.verdict(title="Intern — Software",
+                         description="Open to recent graduates; no enrolment "
+                                     "required.")
+        self.assertFalse(b.excluded)
+
+    # -- 4. English / French only ------------------------------------------
+    def test_dutch_language_posting_is_excluded(self):
+        b = self.verdict(title="Stagiair Communicatie", language="nl",
+                         description="")
+        self.assertTrue(b.excluded)
+        self.assertIn("English/French", b.exclude_reason)
+
+    def test_german_language_posting_is_excluded(self):
+        b = self.verdict(title="Werkstudent Vertrieb", language="de",
+                         description="")
+        self.assertTrue(b.excluded)
+
+    def test_french_posting_is_kept(self):
+        b = self.verdict(title="Chargé de mission", language="fr",
+                         description="Poste en français.")
+        self.assertFalse(b.excluded)
+
+    def test_english_posting_is_kept(self):
+        b = self.verdict(title="Project Officer", language="en",
+                         description="Role based in Brussels, English "
+                                     "working language.")
+        self.assertFalse(b.excluded)
+
+    # -- the gate is a hard exclusion, not a low score ---------------------
+    def test_excluded_postings_are_flagged_for_the_report(self):
+        b = self.verdict(title="PhD Researcher", description="PhD required.")
+        self.assertTrue(b.excluded)
+        self.assertTrue(b.exclude_reason)
+        self.assertEqual(b.band, band_for(b.total))  # still has a band
+
+
 class AdapterTest(unittest.TestCase):
     def ctx(self, source=None, base="https://example.org/jobs"):
         return Context(source=source or Source(
@@ -307,6 +489,45 @@ class StoreTest(unittest.TestCase):
             rows = store.ranked(new_since_run=run3)
             self.assertEqual(len(rows), 1)
             self.assertFalse(rows[0]["is_new"])
+
+
+class RescoreTest(unittest.TestCase):
+    """Scores are stored at crawl time; `rescore` re-applies current rules.
+
+    Without this, the 2026-12-03 eligibility gates would only ever touch
+    postings crawled after the rule change, and the stored results would
+    keep showing postings the applicant cannot take.
+    """
+
+    def test_rescore_applies_new_rules_without_a_crawl(self):
+        from job_finder.crawl import rescore_all
+        from job_finder.model import Breakdown
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            run = store.start_run("old-rules")
+            p = a_posting(title="Marketing Manager",
+                          description="Fluent Dutch required; English a plus.")
+            p.fingerprint = fingerprint(p.title, p.employer, p.country)
+            store.upsert(p, run)
+            # a score saved under the old rules: Dutch was only penalised
+            old = Breakdown()
+            old.total, old.band, old.excluded = 55, "solid", False
+            store.save_score(p.fingerprint, old)
+            store.finish_run(run, 1, 1, 1)
+
+            result = rescore_all(store, CORE, [], today=date(2026, 12, 3))
+            self.assertEqual(result["total"], 1)
+            self.assertEqual(result["excluded"], 1)
+            self.assertEqual(result["newly_excluded"], 1)
+            row = store.con.execute(
+                "SELECT excluded, exclude_reason FROM scores WHERE fingerprint=?",
+                (p.fingerprint,)).fetchone()
+            self.assertEqual(row["excluded"], 1)
+            self.assertIn("Dutch", row["exclude_reason"])
+            # excluded rows are hidden from the ranked list by default
+            self.assertEqual(store.ranked(), [])
+            store.close()
 
 
 class ImporterTest(unittest.TestCase):
@@ -724,6 +945,32 @@ class CareersPageDiscoveryTest(unittest.TestCase):
         self.assertEqual(find_careers_url(page, "https://www.aquafin.be"),
                          "https://www.aquafin.be/nl/werken-bij-ons")
 
+    def test_bare_email_href_is_not_a_careers_page(self):
+        """Bug seen in the Crawl Results sheet (2026-12-03).
+
+        A contact anchor whose href is a bare address
+        (``contactus@example.com``) urljoined into a fake careers path
+        (``…/careers/contactus@example.com``), and the crawler then tried
+        to read a vacancy list off it. A contact link is never a listing.
+        """
+        from job_finder.adapters import find_careers_url
+        from job_finder import html as H
+
+        only_email = H.parse("""<html><body>
+        <a href="contactus@samcorporate.com">Contact us</a>
+        </body></html>""")
+        self.assertEqual(
+            find_careers_url(only_email, "https://samcorporate.com/careers/"),
+            "")
+
+        both = H.parse("""<html><body>
+        <a href="contactus@samcorporate.com">Contact us</a>
+        <a href="/careers/open-positions">Open positions</a>
+        </body></html>""")
+        self.assertEqual(
+            find_careers_url(both, "https://samcorporate.com/careers/"),
+            "https://samcorporate.com/careers/open-positions")
+
     def test_homepage_itself_yields_nothing(self):
         postings, adapter = extract_postings(self.HOME, self._ctx(
             "https://www.aquafin.be"))
@@ -1089,11 +1336,17 @@ class RealWorldCareerPortalsRegressionTest(unittest.TestCase):
                            side_effect=lambda u: pages.get(u, Response(url=u, status=404, text="", error="404"))):
                     rep = crawl([src], CORE, store, Path(tmp) / "cache", verbose=False)
                 self.assertEqual(rep.postings, 1)
-                rows = store.ranked()
+                # Rule 4 (2026-12-03): the posting is still parsed and
+                # stored, but written in Dutch it is excluded from the
+                # ranked list — only English/French postings are shown.
+                self.assertEqual(store.ranked(), [])
+                rows = store.ranked(include_excluded=True)
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["title"], "Project Ingenieur Energie en CO2")
                 self.assertEqual(rows[0]["language"], "nl")
                 self.assertIn("GHG Protocol", rows[0]["description"])
+                self.assertEqual(rows[0]["excluded"], 1)
+                self.assertIn("English/French", rows[0]["exclude_reason"])
             finally:
                 store.close()
 

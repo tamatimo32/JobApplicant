@@ -122,8 +122,13 @@ than fluent, so a Dutch-language posting is a real barrier even in Brussels.
 Posting a job in Dutch in Belgium is common enough that this fires often, and
 that is the point: those are not roles this CV can win yet.
 
-Separately, a posting that explicitly *demands* fluent Dutch takes a −10
-penalty on top, and fluent German −4.
+Since 2026-12-03 the language rules are gates rather than nudges, on the
+applicant's standing instruction: **only English and/or French postings are
+accepted.** A posting written in Dutch or German is excluded outright, a
+posting that *demands* Dutch or German is excluded (−10 / −4 still apply to
+the arithmetic so the reason line stays honest), and "fluent in English and
+French or Dutch" is not a demand — Dutch listed as an alternative to an
+accepted language does not exclude. Unknown language stays at 8 points.
 
 ## 5. Employer type, 12 points
 
@@ -171,18 +176,41 @@ one.
 | commission-only or freelance-only | −15, **excluded** |
 | senior wording in the title | −8 |
 | more than 5 years asked | −12, **excluded** |
-| fluent Dutch required | −10 |
-| fluent German required | −4 |
+| Dutch demanded (or the posting is written in Dutch) | −10, **excluded** |
+| German demanded (or the posting is written in German) | −4, **excluded** |
+| PhD / doctoral role | −25, **excluded** |
+| academic internship requiring university enrolment | −15, **excluded** |
 | deadline has passed | −25, **excluded** |
 | recruiter posting hiding the client | −4 |
 | registry row whose domain was never confirmed | −2 |
 | executive title | **excluded** |
 
-Excluded means removed from the main list, not down-ranked. Four things earn
-that: a role you cannot get (senior or 6+ years), a role that does not pay
+Excluded means removed from the main list, not down-ranked. The original four
+earn that: a role you cannot get (senior or 6+ years), a role that does not pay
 (commission only), a role that has closed, and a role at the top of an
-organisation. The toggle in the report shows what was removed and why, because
-a ranking that silently hides things is worse than no ranking.
+organisation. On 2026-12-03 the applicant's standing rules added five more:
+
+1. **PhD / doctoral roles** — the degree itself, not the field. "PhD
+   preferred" or "Master's or PhD required" does not exclude; the title being
+   a doctoral one does, and so does "PhD required" in the body.
+2. **Obligatory Dutch** — demanded in either word order ("Dutch required",
+   "vloeiend Nederlands", "Dutch (C1) is mandatory"), any CEFR level, or the
+   posting being written in Dutch. A Dutch alternative ("English or Dutch
+   required") does not exclude; "fluent or native Dutch" does.
+3. **Academic internships requiring university enrolment** — "Academic
+   internship", "Afstudeerstage", "Pflichtpraktikum", or an internship word
+   next to an enrolment word ("must be enrolled", "ECTS credit",
+   "stage obligatoire"). "Open to recent graduates" does not exclude: those
+   internships are open without enrolment.
+4. **English and/or French only** — anything in another language, as written
+   in the posting, is out.
+5. Every one of these prints its reason on the card, and the report's "Show
+   excluded" toggle lists what was removed — a ranking that silently hides
+   things is worse than no ranking.
+
+Scores are stored at crawl time, so after changing a rule run
+`python3 tools/jobfinder.py rescore` to re-judge everything already in the
+database without re-crawling.
 
 ---
 
