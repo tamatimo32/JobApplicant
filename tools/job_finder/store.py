@@ -222,12 +222,15 @@ class Store:
     # --------------------------------------------------------------- reading
     def ranked(self, limit: int | None = None, include_excluded: bool = False,
                new_since_run: int | None = None,
-               include_inactive: bool = False) -> list[dict]:
+               include_inactive: bool = False,
+               posted_on_or_after: date | None = None) -> list[dict]:
         """Scored postings, best first.
 
         ``include_inactive=False`` (the default) drops anything the last crawl
         did not see. A posting that vanished from its board is closed; showing
-        it forever is how a report fills up with dead links.
+        it forever is how a report fills up with dead links. If a posting-date
+        cutoff is supplied, older dated rows are hidden; unknown or malformed
+        dates are retained because their age cannot be established.
         """
         where = ["1=1"]
         params: list = []
@@ -235,6 +238,9 @@ class Store:
             where.append("s.excluded = 0")
         if not include_inactive:
             where.append("p.active = 1")
+        if posted_on_or_after is not None:
+            where.append("(date(p.posted) IS NULL OR date(p.posted) >= ?)")
+            params.append(posted_on_or_after.isoformat())
         sql = f"""
             SELECT p.*,
                    s.total, s.band,

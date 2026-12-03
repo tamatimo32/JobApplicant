@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date, datetime, timedelta
 
@@ -105,6 +106,23 @@ def parse_date(text: str, today: date | None = None) -> date | None:
     return None
 
 
+def parse_posted_date(text: str, today: date | None = None) -> date | None:
+    """Read an explicitly labelled posting date, not an arbitrary body date."""
+    label = re.compile(
+        r"(?im)^[ \t]*(?:posted(?:[ \t]+(?:date|on))?|date[ \t]+posted|"
+        r"published(?:[ \t]+on)?|date[ \t]+of[ \t]+publication|"
+        r"date[ \t]+de[ \t]+publication|publi[ée](?:e)?(?:[ \t]+le)?)"
+        r"[ \t]*[:\-]?[ \t]*([^\n|]{1,80})")
+    for match in label.finditer(text or ""):
+        # Do not mistake a deadline appearing on the same line for posting date.
+        value = re.split(r"\b(?:deadline|closing date|date limite)\b",
+                         match.group(1), maxsplit=1, flags=re.I)[0]
+        parsed = parse_date(value, today)
+        if parsed:
+            return parsed
+    return None
+
+
 def parse_deadline(text: str, today: date | None = None) -> date | None:
     """The date following a word like "Deadline" or "Date limite"."""
     if not text:
@@ -138,3 +156,11 @@ def days_since(d: date | None, today: date | None = None) -> int | None:
 
 def stamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def one_month_ago(today: date | None = None) -> date:
+    """Calendar-month cutoff, clamped to the last day of shorter months."""
+    today = today or date.today()
+    year = today.year if today.month > 1 else today.year - 1
+    month = today.month - 1 if today.month > 1 else 12
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))

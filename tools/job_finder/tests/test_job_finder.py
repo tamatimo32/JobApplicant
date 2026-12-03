@@ -118,6 +118,22 @@ class DateTest(unittest.TestCase):
         self.assertEqual(dates.parse_date("4 January", self.today),
                          date(2027, 1, 4))
 
+    def test_one_month_cutoff_clamps_month_ends_and_years(self):
+        self.assertEqual(dates.one_month_ago(date(2026, 12, 3)), date(2026, 11, 3))
+        self.assertEqual(dates.one_month_ago(date(2026, 3, 31)), date(2026, 2, 28))
+        self.assertEqual(dates.one_month_ago(date(2024, 3, 31)), date(2024, 2, 29))
+        self.assertEqual(dates.one_month_ago(date(2026, 1, 15)), date(2025, 12, 15))
+
+    def test_posting_date_requires_an_explicit_label(self):
+        self.assertEqual(dates.parse_posted_date("Posted: 2026-11-05\nDeadline: 2026-12-30", self.today),
+                         date(2026, 11, 5))
+        self.assertEqual(dates.parse_posted_date("Date de publication : 04/11/2026", self.today),
+                         date(2026, 11, 4))
+        self.assertIsNone(dates.parse_posted_date("Deadline: 2026-11-01", self.today))
+        self.assertIsNone(dates.parse_posted_date("Posted: unknown Deadline: 2026-11-01", self.today))
+        self.assertIsNone(dates.parse_posted_date("Posted:\nDeadline: 2026-11-01", self.today))
+        self.assertIsNone(dates.parse_posted_date("Founded in 2001. Apply now.", self.today))
+
     def test_nonsense_is_none(self):
         self.assertIsNone(dates.parse_date("as soon as possible", self.today))
 
@@ -773,6 +789,58 @@ class ReportTest(unittest.TestCase):
             self.assertNotIn("<link rel=\"stylesheet\"", html)
             self.assertIn("Junior Carbon Analyst", html)
             self.assertIn("How the number is made", html)
+
+
+class ReportFreshnessFilterTest(unittest.TestCase):
+    def test_report_filters_before_limit_and_retains_unknown_dates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "test.db"
+            store = Store(db)
+            run = store.start_run("freshness")
+            today = date(2026, 12, 3)
+            index = KeywordIndex(CORE)
+            items = [
+                ("Old item", date(2026, 11, 2), False),
+                ("Boundary item", date(2026, 11, 3), False),
+                ("Recent item", date(2026, 12, 1), False),
+                ("Unknown item", None, False),
+                ("Bad date item", None, False),
+                ("Old excluded item", date(2026, 10, 1), True),
+                ("Recent excluded item", date(2026, 11, 30), True),
+            ]
+            for i, (title, posted, excluded) in enumerate(items):
+                p = a_posting(title=title, url=f"https://x/{i}", posted=posted)
+                p.fingerprint = fingerprint(p.title, p.employer, p.country)
+                store.upsert(p, run)
+                b = score(p, None, index, today)
+                b.excluded = excluded
+                b.exclude_reason = "test" if excluded else ""
+                b.total = 100 if title == "Old item" else 50
+                store.save_score(p.fingerprint, b)
+            store.con.execute("UPDATE postings SET posted='not a date' WHERE title='Bad date item'")
+            store.con.commit()
+            store.finish_run(run, 1, len(items), len(items))
+            # Older jobs still exist, and filtering occurs before LIMIT.
+            limited = store.ranked(limit=1, posted_on_or_after=dates.one_month_ago(today))
+            self.assertNotEqual(limited[0]["title"], "Old item")
+            self.assertEqual(store.stats()["postings"], len(items))
+            store.close()
+
+            out = report.render(db, Path(tmp) / "r.html", run_id=run,
+                                include_excluded=True, today=today)
+            html = out.read_text()
+            self.assertNotIn("Old item", html)
+            self.assertNotIn("Old excluded item", html)
+            for title in ("Boundary item", "Recent item", "Unknown item",
+                          "Bad date item", "Recent excluded item"):
+                self.assertIn(title, html)
+            self.assertIn("posting date unknown", html)
+            self.assertIn("2026-11-03", html)
+            # Generating a new report applies the new date even without a crawl.
+            later = report.render(db, Path(tmp) / "later.html", run_id=run,
+                                  today=date(2027, 1, 4)).read_text()
+            self.assertNotIn("Boundary item", later)
+            self.assertIn("Unknown item", later)
 
 
 class DemoCommandTest(unittest.TestCase):
