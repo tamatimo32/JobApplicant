@@ -175,3 +175,30 @@ stays two-thirds full and that is correct, not an oversight.
 
 The detailed four-paragraph structure is in `README.md`, under
 "Length: keep it short".
+
+## 5. CVs: metrics and posting keywords
+
+For **every CV**, regardless of kind or language:
+
+- Include meaningful numbers or metrics in achievement bullets whenever they
+  can be substantiated: impact, scale, time saved, volume, or duration. Use
+  only figures supported by the experience sheet or other applicant-provided
+  evidence, and retain any verification flags. Never invent or infer a number.
+  If no suitable figure is verified, ask the applicant for one and mark the CV
+  pending verification rather than fabricating one. An unverified example in
+  `data/experience_master.json` is the 70% faster ShiftingPact analysis; confirm
+  it before presenting it as fact.
+- Identify the important skills, methods and terms repeated or emphasised in
+  the job posting. Use the posting's wording where it accurately describes the
+  applicant's experience, and repeat key terms naturally across relevant
+  sections when useful. Avoid keyword stuffing and excessive repetition; do
+  not claim an unsupported skill or experience.
+- **Bold the relevant job-posting keywords** selectively, not entire
+  paragraphs. For the `master` PDF use paired `**keyword**` markers in the
+  summary, experience bullets, or sidebar text/skills/bullets; the renderer
+  produces real bold text. For `big-companies`, apply actual bold formatting
+  in the Google Doc and verify it survives delivery. Plain text or literal
+  Markdown markers alone are not bold formatting.
+- Before delivery, check the figures against their sources, review the keyword
+  balance and actual bold formatting, and show the CV to the applicant for
+  verification.

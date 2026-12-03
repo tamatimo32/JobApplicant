@@ -18,6 +18,12 @@
 
   "_changelog": [
     {
+      "date": "2026-12-03",
+      "source": "Updated Google Doc Thomas_Chacra_CV_BigCompanies (text snapshot in assets/reference/Thomas_Chacra_CV_BigCompanies.txt)",
+      "changes": ["Recorded reference CV dates alongside experience-sheet dates without resolving discrepancies.", "Added facts and PEB certification from the updated reference CV."],
+      "note": "Confirm reference dates, age and Dutch class frequency for each new application. Existing sheet dates are retained pending confirmation."
+    },
+    {
       "date": "2026-11-10",
       "source": "Google Sheets 'All experience _ Chacra Thomas', re-read live (Sheet1!A2:P10)",
       "changes": [
@@ -64,10 +70,12 @@
   ],
 
   "languages": [
-    {"language": "French", "level": "Bilingual"},
+    {"language": "French", "level": "Native"},
     {"language": "English", "level": "Bilingual"},
-    {"language": "Dutch", "level": "In progress"}
+    {"language": "Dutch", "level": "In progress", "reference_cv_note": "Beginner, 6 hours of class per week in the updated reference CV; confirm frequency is still current."}
   ],
+
+  "certifications": [{"name": "PEB Certifier", "source": "Updated BigCompanies reference CV"}],
 
   "skills": {
     "it": ["Power BI", "Excel / Power Query", "SQL", "Python", "Power Automate"],
@@ -87,11 +95,13 @@
     {
       "employer": "Green Stems Products",
       "title": "Sustainability Adviser",
+      "reference_cv_dates": "09/2026 - Present",
       "start": "2026-09",
       "end": "2026-12",
       "location": null,
       "context": "Compostable packaging and sustainable supply chains",
       "bullets": [
+        {"en": "Developed a carbon assessment tool (ISO 14067) covering manufacturing and international transport, and led the project with the Kenyan team.", "verified": true, "source": "Updated BigCompanies reference CV"},
         {"en": "Engineered a dynamic Power BI product carbon-footprint tool following ISO 14067 for the company's products.", "verified": false},
         {"en": "Managed the carbon project with the Kenyan team.", "verified": false},
         {"en": "Applied ISO 14067 hypotheses to substantiate the estimates produced.", "verified": false},
@@ -101,12 +111,15 @@
     {
       "employer": "BetterBusiness",
       "title": "Data & Sustainability Analyst",
+      "reference_cv_dates": "12/2025 - 05/2026",
       "title_alt": "ESG & Sustainability Analyst",
       "start": "2025-12",
       "end": "2026-05",
       "location": "Brussels",
       "context": "Environmental and sustainability consulting",
       "bullets": [
+        {"en": "Designed Power BI dashboards and automated Excel tools consolidating sustainability data.", "verified": true, "source": "Updated BigCompanies reference CV"},
+        {"en": "Trained on ISO 14001, 14040, and 45001 standards; participated in gap analyses and structuring management systems.", "verified": true, "source": "Updated BigCompanies reference CV"},
         {"en": "Worked on ESG data systems, sustainability reporting tools and environmental performance structuring, with a strong focus on data automation and KPI monitoring.", "verified": false},
         {"en": "Built automated Excel and Power BI tools supporting ESG and environmental reporting workflows.", "verified": false},
         {"en": "Developed sustainability KPI frameworks used for environmental and social performance monitoring.", "verified": false},
@@ -125,12 +138,14 @@
     {
       "employer": "Vertiberry",
       "title": "Research and Development Scientist",
+      "reference_cv_dates": "09/2024 - 09/2025",
       "title_alt": "Plant Scientist & Environmental Data Analyst",
       "start": "2024-09",
       "end": "2025-07",
       "location": "Brussels",
       "context": "AgTech and innovative hydroponic production",
       "bullets": [
+        {"en": "Developed performance indicators and supported process optimisation in collaboration with engineers and agronomists.", "verified": true, "source": "Updated BigCompanies reference CV"},
         {"en": "Supported hydroponics operational decision-making through data analysis, process optimisation and reporting automation.", "verified": false},
         {"en": "Analysed environmental and biological performance data from hydroponic cultivation systems.", "verified": false},
         {"en": "Evaluated relationships between lighting systems, energy consumption, environmental conditions and crop performance.", "verified": false},
@@ -143,11 +158,14 @@
     {
       "employer": "Deplasse et Associés",
       "title": "Energy / Environmental Consultant",
+      "reference_cv_dates": "06/2024 - 08/2024",
       "start": "2024-07",
       "end": "2024-10",
       "location": "Brussels",
       "context": "Energy engineering and technical consultancy",
       "bullets": [
+        {"en": "Contributed to feasibility studies of low-carbon systems: geothermal, hydrothermal and biowaste recovery.", "verified": true, "source": "Updated BigCompanies reference CV"},
+        {"en": "Prepared CSRD double materiality for clients and drafted presentation material.", "verified": true, "source": "Updated BigCompanies reference CV"},
         {"en": "Supported technical studies on sustainable energy systems, environmental performance and climate resilience.", "verified": false},
         {"en": "Performed a hydrothermal pre-feasibility study for a residential development (heat recovery from a nearby river).", "verified": false},
         {"en": "Built Excel-based models to support energy and ROI calculations.", "verified": false},
@@ -165,11 +183,13 @@
     {
       "employer": "Vertiberry",
       "title": "Botanist",
+      "reference_cv_dates": "11/2021 - 05/2022",
       "start": "2021-11",
       "end": "2022-05",
       "location": "Brussels",
       "context": "AgTech and innovative hydroponic production",
       "bullets": [
+        {"en": "Conducted plant growth experiments and analysed results according to environmental conditions.", "verified": true, "source": "Updated BigCompanies reference CV"},
         {"en": "Conducted plant growth experiments and analysed results to assess performance under different environmental conditions.", "verified": false},
         {"en": "Used Excel for data analysis.", "verified": false}
       ]

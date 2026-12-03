@@ -304,15 +304,21 @@ no translation — you do it, from `data/experience_master.json`.
 See `content schema` below. Rules that matter:
 
 - **Never invent a fact.** Every bullet must trace to a `bullets[].en` entry in
-  `data/experience_master.json`, or to `profile` / `education`.
+  `data/experience_master.json`, or to `profile` / `education` /
+  `certifications`. Confirm conflicts with the updated big-company reference
+  and ask about any unverified facts before delivery.
 - **Retailor, don't translate literally.** The master data says "Built
   automated Excel and Power BI tools supporting ESG and environmental reporting
   workflows"; for a teaching-and-sustainability role that becomes "Conçoit des
   tableaux de bord Power BI et des outils Excel automatisés consolidant les
   données durabilité" — same fact, angled at the posting.
 - **5 roles max, 1–3 bullets each.** The page has room for ~12 bullets total.
-- **Mirror the posting's vocabulary** where it is truthful (e.g. the ULB posting
-  says "transition socio-écologique", "multi-acteurs", "parcours durabilité").
+- **Always include substantiated metrics and numbers** in the CV. Ask the
+  applicant for evidence if no suitable verified figure is available; never
+  invent figures or present unverified figures as fact.
+- **Mirror and selectively bold the posting's important keywords** where true,
+  repeating them naturally across relevant sections without keyword stuffing.
+  For both CV kinds, follow the detailed rules in `STYLE.md` §5.
 - **No em dashes and no previous-employer names in letter prose.** See
   `STYLE.md`. Check with
   `grep -n '—' applications/<slug>/content.*.json applications/<slug>/letter.*.json`.
@@ -416,6 +422,14 @@ Always *look* at the PNG. The numbers can be perfect while something is ugly.
   ]
 }
 ```
+
+For real bold keywords in the master PDF, use paired `**keyword**` markers
+in `summary`, experience `bullets`, and sidebar `text` paragraphs, `skills`
+lines or `bullets` items. The markers are not printed. E.g. `"Calculated
+**carbon footprints** using the GHG Protocol."` Bold changes text widths, so
+check the rendered PDF and shorten it if needed. Other fields do not support
+this markup. For big-company Docs, use actual rich-text bold instead; do not
+paste literal markers or overwrite the Doc with plain text and assume it is bold.
 
 Sidebar block types: `text`, `skills`, `bullets`, `education`, `languages`.
 Anything else raises.
