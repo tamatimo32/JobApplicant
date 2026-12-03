@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import sys
 from dataclasses import dataclass
 from typing import Sequence
@@ -235,6 +236,61 @@ def wrap_runs(runs: list[tuple[str, str]], size: float,
     return merged
 
 
+def bold_runs(text: str) -> list[tuple[str, str]]:
+    """Parse paired ** markers into font runs; reject malformed markup."""
+    parts = text.split("**")
+    if len(parts) % 2 == 0 or any(not parts[i] for i in range(1, len(parts), 2)):
+        raise ValueError("bold markup must use non-empty paired ** markers")
+    return [(part, "Aptos-Bold" if i % 2 else "Aptos")
+            for i, part in enumerate(parts) if part]
+
+
+def wrap_bold(text: str, size: float, max_w: float) -> list[list[tuple[str, str]]]:
+    """Wrap styled words, preserving punctuation adjoining a bold phrase."""
+    words = []
+    current = []
+    for part, font in bold_runs(text):
+        for token in re.findall(r"\S+|\s+", part):
+            if token.isspace():
+                if current:
+                    words.append(current)
+                    current = []
+                if "\n" in token:
+                    words.append(None)
+            else:
+                current.append((token, font))
+    if current:
+        words.append(current)
+    lines = []
+    line = []
+    width = 0.0
+    for word in words:
+        if word is None:
+            if line:
+                lines.append(line)
+                line, width = [], 0.0
+            continue
+        word_width = sum(tw(t, f, size) for t, f in word)
+        space_width = tw(" ", "Aptos", size) if line else 0
+        if line and width + space_width + word_width > max_w:
+            lines.append(line)
+            line, width, space_width = [], 0.0, 0.0
+        if line:
+            line.append((" ", "Aptos"))
+        line.extend(word)
+        width += space_width + word_width
+    if line:
+        lines.append(line)
+    return lines
+
+
+def put_runs(c: canvas.Canvas, x: float, baseline: float,
+             runs: list[tuple[str, str]], size: float, color: Color) -> None:
+    for text, font in runs:
+        put(c, x, baseline, text, font, size, color)
+        x += tw(text, font, size)
+
+
 def wrap(text: str, font: str, size: float, max_w: float) -> list[str]:
     words = text.split()
     if not words:
@@ -324,7 +380,7 @@ def bar_geometry(summary_lines: int) -> tuple[float, float]:
     return BAR[1] - drop, BAR_TEXT_BASE - drop
 
 
-def draw_header(c: canvas.Canvas, d: dict) -> list[str]:
+def draw_header(c: canvas.Canvas, d: dict) -> list[list[tuple[str, str]]]:
     x, y, w, h = ACCENT_BAR
     c.setFillColor(C_PRIMARY)
     c.rect(x, PAGE_H - y - h, w, h, stroke=0, fill=1)
@@ -341,13 +397,13 @@ def draw_header(c: canvas.Canvas, d: dict) -> list[str]:
             f'(needs to end before x=575, ends at {TEXT_X + title_w:.1f}). Shorten it.')
     put(c, TEXT_X, TITLE_BASE, d["title"], "Aptos-Bold", TITLE_SIZE, C_PRIMARY)
 
-    lines = wrap(d["summary"], "Aptos", SUMMARY_SIZE, SUMMARY_MAX_W)
+    lines = wrap_bold(d["summary"], SUMMARY_SIZE, SUMMARY_MAX_W) if "**" in d["summary"] else [[(line, "Aptos")] for line in wrap(d["summary"], "Aptos", SUMMARY_SIZE, SUMMARY_MAX_W)]
     if len(lines) > SUMMARY_LINES_MAX:
         raise LayoutOverflow(
             f"summary needs {len(lines)} lines, the template has "
             f"{SUMMARY_LINES_MAX} ({SUMMARY_MAX_W} pt each). Shorten it.")
     for i, line in enumerate(lines):
-        put(c, TEXT_X, SUMMARY_BASES[i], line, "Aptos", SUMMARY_SIZE, C_TEXT)
+        put_runs(c, TEXT_X, SUMMARY_BASES[i], line, SUMMARY_SIZE, C_TEXT)
     return lines
 
 
@@ -426,7 +482,7 @@ class Job:
     employer: str
     dates: str
     context: str
-    bullet_lines: list[list[str]]
+    bullet_lines: list[list[list[tuple[str, str]]]]
 
     @property
     def n_lines(self) -> int:
@@ -440,7 +496,9 @@ def prepare_job(raw: dict) -> Job:
         employer=raw["employer"],
         dates=raw["dates"],
         context=raw["context"],
-        bullet_lines=[wrap(b, "Aptos", BODY_SIZE, body_w) for b in raw["bullets"]],
+        bullet_lines=[wrap_bold(b, BODY_SIZE, body_w) if "**" in b else
+                      [[(line, "Aptos")] for line in wrap(b, "Aptos", BODY_SIZE, body_w)]
+                      for b in raw["bullets"]],
     )
 
 
@@ -470,7 +528,7 @@ def draw_job(c: canvas.Canvas, job: Job, base: float) -> None:
             y += BULLET_GAP
         put(c, BULLET_X, y, "\u2022", "Aptos", BODY_SIZE, C_TEXT)
         for line in lines:
-            put(c, BODY_X, y, line, "Aptos", BODY_SIZE, C_TEXT)
+            put_runs(c, BODY_X, y, line, BODY_SIZE, C_TEXT)
             y += BODY_LH
     return
 
@@ -487,7 +545,7 @@ def draw_sidebar(c: canvas.Canvas, blocks: list[dict]) -> float:
 
         # The Languages heading is drawn 11 pt (not 12) in the reference.
         head_base = top + (PANEL_HEAD_DY_LANG if kind == "languages" else PANEL_HEAD_DY)
-        rows: list[tuple[float, float, str, str, float, Color]] = []
+        rows: list[tuple] = []  # optional fifth element denotes explicit spacing
         y = head_base + gap_after_head
 
         if kind == "text":
@@ -501,6 +559,18 @@ def draw_sidebar(c: canvas.Canvas, blocks: list[dict]) -> float:
                         runs.append((rest, "Aptos"))
                     else:
                         runs.append((chunk, "Aptos"))
+                    if "**" in chunk:
+                        if sep:
+                            # Keep the existing bold label while wrapping marked text.
+                            plain_label = "".join(text for text, _ in bold_runs(label))
+                            marked = "**" + plain_label + " :** " + rest
+                        else:
+                            marked = chunk
+                        wrapped = wrap_bold(marked, 8.0, PANEL_TEXT_W)
+                        for line_runs in wrapped:
+                            rows.append((y, PANEL_BODY_X, line_runs, 8.0, True))
+                            y += lead
+                        continue
                     for line_runs in wrap_runs(runs, 8.0, PANEL_TEXT_W):
                         rows.append((y, PANEL_BODY_X, line_runs, 8.0))
                         y += lead
@@ -512,13 +582,25 @@ def draw_sidebar(c: canvas.Canvas, blocks: list[dict]) -> float:
                 raise LayoutOverflow(
                     f"skills block has keys that would be dropped: {sorted(unknown)}")
             for line in block["lines"]:
-                rows.append((y, PANEL_BODY_X, [(line, "Aptos")], 9.0))
+                if "**" in line:
+                    formatted = bold_runs(line)
+                    if sum(tw(t, f, 9.0) for t, f in formatted) > PANEL_TEXT_W:
+                        raise LayoutOverflow("bold skills line exceeds sidebar width; shorten it")
+                    rows.append((y, PANEL_BODY_X, formatted, 9.0, True))
+                else:
+                    rows.append((y, PANEL_BODY_X, [(line, "Aptos")], 9.0))
                 y += lead
             y -= lead
         elif kind == "bullets":
             for item in block["items"]:
                 rows.append((y, PANEL_BODY_X + 2.25, [("\u2022", "Aptos")], 8.0))
-                rows.append((y, PANEL_BODY_X + 6.0, [(item, "Aptos")], 8.0))
+                if "**" in item:
+                    formatted = bold_runs(item)
+                    if sum(tw(t, f, 8.0) for t, f in formatted) > PANEL_TEXT_W - 6.0:
+                        raise LayoutOverflow("bold sidebar bullet exceeds width; shorten it")
+                    rows.append((y, PANEL_BODY_X + 6.0, formatted, 8.0, True))
+                else:
+                    rows.append((y, PANEL_BODY_X + 6.0, [(item, "Aptos")], 8.0))
                 y += lead
             y -= lead
         elif kind == "education":
@@ -555,7 +637,11 @@ def draw_sidebar(c: canvas.Canvas, blocks: list[dict]) -> float:
                 "Shorten the heading.")
         put(c, PANEL_HEAD_X, head_base, block["heading"], "Aptos-Bold",
             head_size, C_SIDEBAR_HEAD)
-        for base, x, runs, size in rows:
+        for row in rows:
+            base, x, runs, size = row[:4]
+            if len(row) == 5:
+                put_runs(c, x, base, runs, size, C_TEXT)
+                continue
             cx = x
             for i, (text, font) in enumerate(runs):
                 put(c, cx, base, text, font, size, C_TEXT)
