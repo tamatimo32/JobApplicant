@@ -380,6 +380,31 @@ def cmd_stats(args) -> int:
     return 0
 
 
+def cmd_rescore(args) -> int:
+    """Re-score stored postings with the current rules, without re-crawling.
+
+    Scores are stored at crawl time, so a rule change (for example the
+    2026-12-03 eligibility gates: no PhDs, no obligatory Dutch, no
+    academic internships, English/French only) only affects new crawls
+    until this runs. It reloads every posting, re-scores it, and reports
+    how many moved in or out of the excluded set.
+    """
+    from job_finder.crawl import rescore_all
+
+    sources, keywords = reg.load(_csv(args.csv))
+    store = Store(Path(args.db))
+    try:
+        result = rescore_all(store, keywords, sources)
+    finally:
+        store.close()
+    print(f"rescored {result['total']} postings: "
+          f"{result['excluded']} excluded "
+          f"({result['newly_excluded']} newly excluded, "
+          f"{result['newly_kept']} newly kept)")
+    print(f"next: python3 tools/jobfinder.py report")
+    return 0
+
+
 def cmd_clear(args) -> int:
     """Delete all recorded job postings, scores and run history."""
     db_path = Path(args.db)
@@ -486,6 +511,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     t = sub.add_parser("stats", help="what is in the database")
     t.set_defaults(func=cmd_stats)
+
+    rs = sub.add_parser(
+        "rescore",
+        help="re-score stored postings with the current rules (no crawl)")
+    rs.add_argument("--csv", help="registry CSV (default: google_drive/…)")
+    rs.set_defaults(func=cmd_rescore)
 
     cl = sub.add_parser("clear", help="delete all recorded job postings")
     cl.add_argument("--out", default=str(DEFAULT_REPORT),

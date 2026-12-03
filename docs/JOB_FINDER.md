@@ -275,6 +275,7 @@ credential changes that.
 | `verify` | HEAD every posting URL and record ok / redirect / gone / error. `--limit N`, `--max-age 7`, `--only-unchecked` |
 | `explain` | print the arithmetic for one posting: `explain "carbon"` |
 | `sources` | list what a crawl would visit before committing to it |
+| `rescore` | re-score everything already stored with the current rules, no crawl — run it after changing `config.py` / `score.py` |
 | `stats` | what is in the database and when each run happened |
 | `clear` | delete all recorded job postings, scores and run history |
 
@@ -426,7 +427,11 @@ a wrong call is visible instead of mysterious.
 * **Robots and terms are respected, which costs coverage.** Indeed, Glassdoor
   and Google Jobs are excluded by design, and LinkedIn only runs with your own
   session in `.env`. That is still most of the market.
-* **Dutch-language postings are scored low on purpose.** They are not winnable
-  yet with Dutch "in progress". If that changes, change one number.
+* **Dutch-language postings are excluded on purpose** (since 2026-12-03), as
+  are PhD roles, academic internships requiring university enrolment, and
+  anything demanding German: only English and/or French postings are accepted.
+  The report's "Show excluded" toggle lists every removal with its reason; to
+  relax a rule, change `EXCLUDE_IF` in `config.py` and run
+  `python3 tools/jobfinder.py rescore`.
 * **The demo snapshot is a snapshot.** It is two pages captured on 12 November
   2026, kept so the tests and the demo do not depend on the internet.

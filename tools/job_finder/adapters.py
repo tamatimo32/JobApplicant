@@ -319,6 +319,11 @@ def find_careers_url(page: H.Page, base_url: str) -> str:
         text = (a.text or "").strip()
         if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
             continue
+        # A bare email address used as an href ("contactus@example.com")
+        # urljoins into a fake careers path ("…/careers/contactus@…").
+        # It is a contact link, never a vacancy list.
+        if "@" in href:
+            continue
         url = up.urljoin(base_url, href)
         if not url.startswith("http"):
             continue

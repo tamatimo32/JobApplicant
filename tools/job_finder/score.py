@@ -179,12 +179,173 @@ _UNPAID = re.compile(r"\b(unpaid|no salary|not remunerated|non-remunerate|"
                      r"volunteer (position|role)|benevolat|sans remuneration)\b")
 _COMMISSION = re.compile(r"\b(commission only|100% commission|"
                          r"self-employed|freelance only|commission-based)\b")
-_DUTCH = re.compile(r"\b(dutch|nederlands|nederlandstalig)\b[^.]{0,60}"
-                    r"\b(fluent|native|required|mandatory|essential|mother tongue)\b")
-_GERMAN = re.compile(r"\b(german|deutsch)\b[^.]{0,60}"
-                     r"\b(fluent|native|required|mandatory|essential|mother tongue)\b")
 _AGENCY = re.compile(r"\b(recruitment agency|staffing agency|"
                      r"we are recruiting on behalf of|our client is)\b")
+
+# --------------------------------------------------------------------------- #
+# eligibility gates (hard exclusions, see config.EXCLUDE_IF)
+#
+# The applicant's standing rules: only English and/or French postings, no
+# PhDs, no obligatory Dutch, and no academic internships that require
+# university enrolment. These are gates, not penalties: a posting that
+# trips one is excluded from the main list (visible only under the report's
+# "Show excluded" toggle, with the reason printed).
+#
+# All patterns run on folded text (lowercase, accents stripped, punctuation
+# collapsed to spaces), so "Ph.D." arrives as "ph d", "étudiant" as
+# "etudiant" and "fließend" as "flie end". Requirement words are matched in
+# both orders ("Dutch required" and "vloeiend Nederlands"). Each gate has
+# an explicit negation guard, so "Dutch is not required" and "no PhD
+# required" do not exclude, while "PhD preferred" never matches in the
+# first place (no requirement word nearby).
+# --------------------------------------------------------------------------- #
+
+# A negation word near the language/degree word cancels the requirement
+# reading ("Dutch is not required", "no PhD required", "geen PhD vereist").
+# The window is tight (20 chars) and "no prior/previous/experience" does not
+# count, so "No prior experience. Dutch required." still excludes.
+_NEG_WORD = r"(?:not|no (?!prior|previous|experience)|without|geen|pas|kein|nicht|sans)"
+
+
+def _negated(word: str) -> re.Pattern:
+    return re.compile(
+        rf"\b({word})[^.]{{0,20}}\b{_NEG_WORD}\b"
+        rf"|\b{_NEG_WORD}\b[^.]{{0,20}}\b({word})\b")
+
+
+# An "or" linking an ACCEPTED language (or a lower degree, for the PhD
+# gate) makes the match an ALTERNATIVE, not a requirement: "fluent in
+# English and French or Dutch" is satisfiable without Dutch, and "Master's
+# or PhD required" without a PhD, so neither may exclude. The window is
+# the match plus 14 folded characters before it, which catches
+# "English or Dutch required" without leaking into the previous sentence
+# ("… is a plus. Dutch required." still excludes).
+_ALT_LANG = re.compile(r"\b(english|eng|french|francais|anglais)\b")
+_ALT_DEGREE = re.compile(r"\b(masters?|master s|msc|m sc|bachelor s?|bsc|ba|ma)\b")
+
+
+def _requires(pattern: re.Pattern, blob: str,
+              alt: re.Pattern | None = None) -> bool:
+    for m in pattern.finditer(blob):
+        if alt is not None:
+            window = blob[max(0, m.start() - 14):m.end()]
+            if " or " in window and alt.search(window):
+                continue        # an accepted alternative, not a requirement
+        return True
+    return False
+
+
+_DUTCH_NEG = _negated(r"dutch|nederlands")
+_GERMAN_NEG = _negated(r"german|deutsch")
+_PHD_NEG = _negated(r"phd|ph d|doctorate|doctorat")
+
+# "Dutch required" (language first) and "vloeiend Nederlands" (adjective
+# first), plus CEFR levels ("Dutch (C1)", "C1 Nederlands") and the
+# standalone "Nederlandstalig" (Dutch-speaking) adjective.
+_DUTCH_FWD = re.compile(
+    r"\b(dutch|nederlands|nederlandstalig\w*|nederlandse)\b[^.]{0,60}"
+    r"\b(fluent|native|required|mandatory|essential|mother tongue|must|"
+    r"necessary|needed|excellent|uitstekend|vloeiend|perfect|c1|c2|b2|"
+    r"speaker|speaking)\b")
+_DUTCH_REV = re.compile(
+    r"\b(fluent|native|excellent|uitstekend|vloeiend|perfect|mother tongue|"
+    r"moedertaal|c1|c2)\b[^.]{0,30}\b(dutch|nederlands)\b")
+_DUTCH_ALONE = re.compile(r"\bnederlandstalig\w*\b")
+
+_GERMAN_FWD = re.compile(
+    r"\b(german|deutsch\w*)\b[^.]{0,60}"
+    r"\b(fluent|native|required|mandatory|essential|mother tongue|must|"
+    r"necessary|needed|excellent|flie end|fliessend|perfect|c1|c2|b2|"
+    r"speaker|speaking|erforderlich|vorausgesetzt)\b")
+_GERMAN_REV = re.compile(
+    r"\b(fluent|native|excellent|flie end|fliessend|perfect|mother tongue|"
+    r"muttersprache|c1|c2)\b[^.]{0,30}\b(german|deutsch)\b")
+
+# PhD / doctoral roles. The title patterns fire on their own; the body
+# patterns need a requirement word nearby, so "PhD preferred" or "PhD an
+# asset" does not exclude, while "PhD required", "must hold a PhD" and
+# "PhD candidates" do. "Holders" is deliberately absent: "PhD holders
+# preferred" is not a requirement.
+_PHD_TITLE = re.compile(
+    r"\b(phd|ph d|doctoral|doctorant\w*|postdoc\w*|post doctoral|"
+    r"postdoctoral|promovendus|promovenda|doktorand\w*|phd in)\b")
+_PHD_BODY = re.compile(
+    r"\b(phd|ph d|doctorate|doctoral degree|doctorat|these de doctorat)\b"
+    r"[^.]{0,60}\b(required|mandatory|essential|must|minimum|candidates?|"
+    r"students?|researchers?|positions?|fellows?|programme|program|"
+    r"enrolled|enrolment|enrollment)\b")
+_PHD_BODY_REV = re.compile(
+    r"\b(required|must hold|must have|minimum)\b[^.]{0,40}"
+    r"\b(phd|ph d|doctorate|doctoral)\b")
+_PHD_ROLE = re.compile(
+    r"\b(doctoral researcher|phd researcher|phd candidate|phd student|"
+    r"phd fellow|doctoral fellow|doctorant\w*|these de doctorat)\b")
+
+# Academic internships: an internship that requires university enrolment.
+# The applicant cannot take these, so they are excluded. "Students welcome"
+# or "recent graduates welcome" is not a requirement and does not exclude.
+# The title patterns (academic internship, afstudeerstage, stage obligatoire,
+# Pflichtpraktikum, thesis internship, student job) fire on their own; the
+# body patterns need an enrolment word near an internship word.
+_ACADEMIC_TITLE = re.compile(
+    r"\b(academic internship|internship academic|academische stage|"
+    r"stage academique|afstudeerstage|afstudeer stage|stage obligatoire|"
+    r"verplichte stage|pflichtpraktikum|thesis internship|"
+    r"internship thesis|graduation internship|student job|jobstudent|"
+    r"werkstudent|job etudiant)\b")
+_INTERN_WORD = (r"intern\w*|trainee\w*|stage|stagiaire|stagiair|praktikum|"
+                r"apprentice\w*|student job|jobstudent|werkstudent")
+_ENROL_WORD = (r"enrolled|enrolment|enrollment|registered student|currently studying|"
+               r"current student|must be a student|studying at|ects|"
+               r"for credit|academic credit|credit bearing|mandatory|"
+               r"obligatory|compulsory|final year|last year|inscrit|"
+               r"etudiant|etudiante|ingeschreven|student aan|afstudeer\w*|"
+               r"eingeschrieben|immatrikuliert|thesis|memoire")
+_ACADEMIC_FWD = re.compile(
+    rf"\b({_INTERN_WORD})\b[^.]{{0,80}}\b({_ENROL_WORD})\b")
+_ACADEMIC_REV = re.compile(
+    rf"\b({_ENROL_WORD})\b[^.]{{0,80}}\b({_INTERN_WORD})\b")
+# "No enrolment required" / "open to graduates" cancels the enrolment
+# reading; the title patterns above still exclude on their own.
+_NO_ENROLMENT = re.compile(
+    r"\b(no (enrolment|enrollment|need to be enrolled)|not.*enrolled|"
+    r"open to (recent )?graduates|recent graduates (welcome|encouraged|"
+    r"eligible))\b")
+
+
+def _requires_dutch(blob: str) -> bool:
+    if _DUTCH_ALONE.search(blob):
+        return True
+    if _DUTCH_NEG.search(blob):
+        return False
+    return (_requires(_DUTCH_FWD, blob, _ALT_LANG)
+            or _requires(_DUTCH_REV, blob, _ALT_LANG))
+
+
+def _requires_german(blob: str) -> bool:
+    if _GERMAN_NEG.search(blob):
+        return False
+    return (_requires(_GERMAN_FWD, blob, _ALT_LANG)
+            or _requires(_GERMAN_REV, blob, _ALT_LANG))
+
+
+def _is_phd(title: str, blob: str) -> bool:
+    if _PHD_TITLE.search(title):
+        return True
+    if _PHD_ROLE.search(blob):
+        return True
+    if _PHD_NEG.search(blob):
+        return False
+    return (_requires(_PHD_BODY, blob, _ALT_DEGREE)
+            or _requires(_PHD_BODY_REV, blob, _ALT_DEGREE))
+
+
+def _is_academic_intern(title: str, blob: str) -> bool:
+    if _ACADEMIC_TITLE.search(title):
+        return True
+    if _NO_ENROLMENT.search(blob):
+        return False
+    return bool(_ACADEMIC_FWD.search(blob) or _ACADEMIC_REV.search(blob))
 
 
 def penalties_for(p: Posting, breakdown_level: str) -> tuple[int, list[str], list[str]]:
@@ -205,10 +366,26 @@ def penalties_for(p: Posting, breakdown_level: str) -> tuple[int, list[str], lis
         hit("unpaid", "unpaid position")
     if _COMMISSION.search(blob):
         hit("commission_only", "commission-only or freelance-only", "commission_only")
-    if _DUTCH.search(blob):
-        hit("dutch_required", "fluent Dutch required")
-    if _GERMAN.search(blob):
-        hit("german_required", "fluent German required")
+    if _requires_dutch(blob):
+        hit("dutch_required", "Dutch required (only English/French accepted)",
+            "dutch_required")
+    if _requires_german(blob):
+        hit("german_required", "German required (only English/French accepted)",
+            "german_required")
+    if _is_phd(fold(p.title), blob):
+        hit("phd", "PhD / doctoral role", "phd")
+    if _is_academic_intern(fold(p.title), blob):
+        hit("academic_internship",
+            "academic internship requiring university enrolment",
+            "academic_internship")
+    lang = (p.language or "").lower()[:2]
+    if lang and lang not in ("en", "fr"):
+        label = {"nl": "Dutch", "de": "German"}.get(lang, lang.upper())
+        points += C.PENALTY["non_en_fr"]
+        reasons.append(f"posting is in {label}, only English/French accepted "
+                       f"({C.PENALTY['non_en_fr']:+d})")
+        if C.EXCLUDE_IF.get("non_en_fr"):
+            excluded.append(f"posting is in {label} (only English/French accepted)")
     if _AGENCY.search(blob):
         hit("staffing_agency", "posting is written by a recruiter on behalf of a client")
 
