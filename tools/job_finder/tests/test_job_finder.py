@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from job_finder import config as C                        # noqa: E402
+from job_finder import auth, config as C                  # noqa: E402
 from job_finder import dates, report, seniority           # noqa: E402
 from job_finder.adapters import Context, extract_postings  # noqa: E402
 from job_finder.crawl import fingerprint                   # noqa: E402
@@ -266,6 +266,10 @@ class AdapterTest(unittest.TestCase):
 
 class FetchPolitenessTest(unittest.TestCase):
     def test_restricted_domains_are_refused_locally(self):
+        # Whatever credentials the machine's .env may hold, this test pins
+        # the default: no credentials, no LinkedIn; and never Indeed.
+        auth.reset(auth.LinkedInConfig())
+        self.addCleanup(auth.reset)
         with tempfile.TemporaryDirectory() as tmp:
             f = Fetcher(Path(tmp), offline=False, respect_robots=False)
             for url in ("https://www.linkedin.com/jobs/view/1",

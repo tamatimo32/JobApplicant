@@ -195,8 +195,11 @@ MAX_PAGES_PER_SOURCE = 3
 MAX_POSTINGS_PER_SOURCE = 80
 MAX_DETAIL_FETCHES_PER_SOURCE = 25   # candidate job links opened per source to verify job content
 
-# Sources we must never touch, regardless of what the registry says.
-NEVER_FETCH = ("linkedin.", "indeed.", "glassdoor.", "google.com/jobs")
+# Sources we must never touch, regardless of what the registry says, and
+# no credential in the world changes that. LinkedIn is deliberately absent:
+# it is gated on credentials instead (auth.refusal), off by default, on for
+# a crawl only when .env carries a session.
+NEVER_FETCH = ("indeed.", "glassdoor.", "google.com/jobs")
 
 # Which canonical sector an employer name maps to, when the registry row was
 # itself a job board and carries no sector.

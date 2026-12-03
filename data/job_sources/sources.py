@@ -415,11 +415,29 @@ A("institution", "BE", "NATO", "https://www.nato.int/cps/en/natohq/careers.htm",
 # =========================================================================== #
 # AGGREGATORS - present, but read the access note
 # =========================================================================== #
+# LinkedIn is opt-in: `login_required`, and the fetcher only lets it through
+# when .env carries a session (LINKEDIN_LI_AT or email+password). Without
+# credentials these rows are skipped exactly like any other login_required
+# row, so a default clone behaves as it always did.
 A("aggregator", "GLOBAL", "LinkedIn Jobs", "https://www.linkedin.com/jobs", "", "en",
   "Everything, including roles never posted elsewhere",
-  access="tos_restricted", fit="high", priority=1,
-  notes="User agreement prohibits automated scraping. Use the official Job Posting "
-        "API with an approved partner account, or saved searches run manually.")
+  access="login_required", fit="high", priority=1,
+  notes="Opt-in via .env credentials (see .env.example): crawled as your own "
+        "session, one request per 1.5 s. Skipped when credentials are absent.")
+A("aggregator", "BE", "LinkedIn Jobs (Belgium)",
+  "https://www.linkedin.com/jobs/search/?location=Belgium",
+  "https://www.linkedin.com/jobs/search/?location=Belgium", "en/fr/nl",
+  "Keyword search over the whole Belgian market, including roles never posted "
+  "on the boards",
+  access="login_required", fit="high", priority=1,
+  notes="Opt-in via .env credentials (see .env.example). The Belgium filter "
+        "makes this row crawlable under --countries BE like any local board.")
+A("aggregator", "LU", "LinkedIn Jobs (Luxembourg)",
+  "https://www.linkedin.com/jobs/search/?location=Luxembourg",
+  "https://www.linkedin.com/jobs/search/?location=Luxembourg", "en/fr",
+  "Keyword search across the Luxembourg finance, EU and green-tech market",
+  access="login_required", fit="medium", priority=2,
+  notes="Opt-in via .env credentials (see .env.example).")
 A("aggregator", "GLOBAL", "Indeed", "https://www.indeed.com", "", "en",
   "Aggregated listings across most countries",
   access="tos_restricted", fit="high", priority=1,

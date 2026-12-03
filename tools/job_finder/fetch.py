@@ -25,6 +25,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Optional
 
+from . import auth
 from . import config as C
 
 
@@ -87,6 +88,10 @@ class Fetcher:
     def _allowed(self, url: str) -> bool:
         if not self.respect_robots:
             return True
+        if auth.robots_exempt(url):
+            # Signed-in LinkedIn: the operator reading their own job search,
+            # at the same 1.5 s per-host pace as everything else here.
+            return True
         parts = urllib.parse.urlsplit(url)
         root = f"{parts.scheme}://{parts.netloc}"
         if root not in self._robots:
@@ -105,13 +110,20 @@ class Fetcher:
 
     # ------------------------------------------------------------- fetch
     def get(self, url: str) -> Response:
-        if any(bad in url.lower() for bad in C.NEVER_FETCH):
+        refusal = auth.refusal(url)
+        if refusal:
             self.stats["blocked"] += 1
-            return Response(url=url, status=0, text="",
-                            error="refused: tos_restricted domain")
+            error = ("refused: tos_restricted domain" if refusal == "tos_restricted"
+                     else "refused: LinkedIn needs credentials "
+                          "(copy .env.example to .env)")
+            return Response(url=url, status=0, text="", error=error)
 
         cached = self._read_cache(url)
-        if cached:
+        if cached and not (auth.is_linkedin_url(url)
+                           and auth.looks_signed_out(url, cached.text)):
+            # A cached authwall is worse than no cache: it would shadow a
+            # successful refetch for the whole TTL. Drop it and go to the
+            # network instead.
             self.stats["cache"] += 1
             return cached
 
@@ -130,12 +142,19 @@ class Fetcher:
         if wait > 0:
             time.sleep(wait)
 
-        req = urllib.request.Request(url, headers={
+        headers = {
             "User-Agent": C.USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
             "Accept-Language": "en,fr;q=0.8,nl;q=0.6",
             "Accept-Encoding": "gzip",
-        })
+        }
+        try:
+            headers = auth.request_headers(url, headers)
+        except auth.LinkedInAuthError as e:
+            self.stats["errors"] += 1
+            return Response(url=url, status=0, text="", error=f"refused: {e}")
+
+        req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
                 raw = r.read()
@@ -146,11 +165,25 @@ class Fetcher:
                 charset = r.headers.get_content_charset() or "utf-8"
                 text = raw.decode(charset, "replace")
                 ctype = r.headers.get("Content-Type", "")
+                final = r.geturl()
+                if auth.looks_signed_out(final, text):
+                    # HTTP 200, but the session was bounced to the authwall.
+                    # Not cached, not counted as a fetched page.
+                    self.stats["errors"] += 1
+                    return Response(
+                        url=final, status=0, text="",
+                        error="linkedin: session rejected (authwall) — "
+                              "refresh LINKEDIN_LI_AT in .env")
                 self._write_cache(url, text, ctype)
-                return Response(url=r.geturl(), status=r.status, text=text,
+                return Response(url=final, status=r.status, text=text,
                                 content_type=ctype, fetched_at=datetime.now())
         except urllib.error.HTTPError as e:
             self.stats["errors"] += 1
+            if auth.is_linkedin_url(url) and e.code in {401, 403, 429, 999}:
+                return Response(
+                    url=url, status=e.code, text="",
+                    error=f"HTTP {e.code} (LinkedIn rejected the session — "
+                          "refresh credentials in .env)")
             return Response(url=url, status=e.code, text="",
                             error=f"HTTP {e.code}")
         except Exception as e:                                  # noqa: BLE001
@@ -167,16 +200,21 @@ class Fetcher:
         servers reject HEAD, so a 405 or 501 is retried as a GET with the body
         thrown away. "gone" means 404 or 410: closed, not wrong.
         """
-        if any(bad in url.lower() for bad in C.NEVER_FETCH):
+        if auth.refusal(url):
             return "error"
         if not url.lower().startswith("http"):
             return "error"
 
-        def _once(method: str) -> Response:
-            req = urllib.request.Request(url, method=method, headers={
+        try:
+            headers = auth.request_headers(url, {
                 "User-Agent": C.USER_AGENT,
                 "Accept": "text/html,*/*;q=0.8",
             })
+        except auth.LinkedInAuthError:
+            return "error"
+
+        def _once(method: str) -> Response:
+            req = urllib.request.Request(url, method=method, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
                     return Response(url=r.geturl(), status=r.status, text="")
