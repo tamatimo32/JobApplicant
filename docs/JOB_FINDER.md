@@ -84,7 +84,7 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
       HTML report ◄── SQLite (dedupe + history) ◄── score out of 100 ┘
 ```
 
-1. **Plan.** The registry has 833 sources. A run takes a subset: by country, by
+1. **Plan.** The registry has 827 sources. A run takes a subset: by country, by
    category, by priority. Indeed, Glassdoor and Google Jobs are filtered out at
    load, because their terms forbid it. LinkedIn is filtered out too — until
    `.env` carries credentials, in which case it is crawled as the account
@@ -126,8 +126,10 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
      `NO-A/B`, `JPO`, `IPSA-6–8` vs `P-4+` / `D-1/D-2`).
    - **Enterprise ATS & Career APIs**: Eightfold AI PCSX, SAP SuccessFactors
      RMK `/sitemal.xml` (`.com` & `.eu`), Recruitee (`/api/offers/`),
-     Jibe/iCIMS (`/api/jobs`), Greenhouse (`/v1/boards/<slug>/jobs`), Remotive,
-     RemoteOK, and XML vacancy sitemaps (`/sitemap/vacancies`).
+     Jibe/iCIMS (`/api/jobs`), Greenhouse (`/v1/boards/<slug>/jobs`),
+     Workday CXS (POST `/wday/cxs/{tenant}/{site}/jobs`, descriptions from
+     each job's `application/json` detail), Remotive, RemoteOK, and XML
+     vacancy sitemaps (`/sitemap/vacancies`).
 
    `jobfinder.py` automatically rebuilds `google_drive/job_sources_registry.csv`
    whenever `data/job_finder/listings.csv` or `data/job_sources/*.py` is newer,
@@ -377,7 +379,7 @@ tools/job_finder/
   store.py                      SQLite schema and queries
   importer.py                   hand-saved pages
   report.py                     the HTML
-  tests/                        103 tests, no network
+  tests/                        105 tests, no network
 data/job_finder/
   demo/                         two captured EuroBrussels pages + manifest.json
                                 recording the URL and date of each capture

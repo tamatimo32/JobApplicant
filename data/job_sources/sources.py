@@ -473,6 +473,3 @@ A("remote", "GLOBAL", "Jobgether", "https://jobgether.com", "", "en",
   "Remote-first roles aggregated with a matching score", fit="medium", priority=3)
 A("remote", "EU", "EU Remote Jobs", "https://euremotejobs.com", "", "en",
   "Remote roles restricted to European time zones", fit="medium", priority=2)
-A("remote", "EU", "Green Remote Jobs", "https://greenremotejobs.com", "", "en",
-  "Remote climate and sustainability roles", fit="high", priority=2,
-  notes="Small board, but every listing is on-topic.")

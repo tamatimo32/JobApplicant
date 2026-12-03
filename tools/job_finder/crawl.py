@@ -218,7 +218,8 @@ def _extract_and_verify_page(
                 return rmk_verified, "sitemal-xml", rmk_rej
         return [], "error-page", 0
 
-    # 1. Public JSON career APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive, RemoteOK)
+    # 1. Public JSON career APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive,
+    #    RemoteOK, Workday CXS)
     if not snapshot_mode:
         json_api = detect_json_job_api(ctx.base_url, body_text)
         if json_api is not None:
@@ -232,6 +233,7 @@ def _extract_and_verify_page(
                 fetcher=fetcher,
                 priority_fn=lambda p: _candidate_priority(p, index),
                 country_resolver=_country_code,
+                max_details=max_details,
             )
             report.fetched += api_reqs
             if api_posts:
