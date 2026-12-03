@@ -57,25 +57,36 @@ python3 tools/jobfinder.py crawl --csv /path/to/new.csv --countries BE --limit 5
 
 Every generated report hides Dutch- and German-language postings, even under
 "Show excluded". It checks the posting text, falling back to the saved language
-label when the text is inconclusive, so old saved scores need no manual rescore.
-This filters the language of the advert, not merely mentions of Dutch or German.
+label when the text is inconclusive.
 
-It also hides listings whose posting date is **more than four weeks (28 days)
-old** at report generation (exactly 28 days old is included).
-For example, on 3 December 2026 the cutoff is 5 November. This is not a calendar
-month. Both filters run before the report limit and also apply to
-excluded listings and highlights. The age filter uses the posting date, not the deadline
-or first-seen date. Listings without a usable posting date are retained and
-labelled `posting date unknown`: their age cannot be determined, so check them
-manually. Sources sometimes supply approximate or missing dates, and some
-feeds expose an update date instead. Previously saved dates may also have been
-extracted from unrelated page text; recrawl or verify dates on the source page.
+Separately, adverts requiring recognised languages outside English/French are
+hidden, even if the advert itself is in English. For example, "Greek & English
+Speaking" in a title or "Excellent written and verbal English and Greek" in the
+requirements excludes the job. Greek, Spanish, Arabic, Italian and other common
+language names (including several French aliases) are recognised. Optional
+skills, explicit negations and accepted English/French alternatives are retained.
+This is a vocabulary-based heuristic, not a guarantee for every possible wording
+or language. Both language checks apply to stored descriptions before the report
+limit, without a manual rescore. New crawls also record scoring exclusions.
 
-This is a report filter, not a destructive deletion: old postings remain in
-the database for history. Database-wide totals and crawl counts can therefore
-include older jobs. Regenerate the report to apply a fresh cutoff to stored
-jobs, even without running another crawl. The same rule applies to saved-page
-imports and demo snapshots, which can eventually yield an empty report.
+Reports show only listings with a usable publication date **within the last four
+weeks (28 days)**. Exactly 28 days old is included; older, missing and unparseable
+dates are hidden, including in excluded results and highlights. For example, on
+3 December 2026 the cutoff is 5 November, not a calendar month earlier.
+
+The date extractor reads JobPosting `datePosted`, article publication metadata,
+article `datePublished`, explicitly marked publication `<time>` elements, labelled
+posting dates, and standalone full dates immediately after a job heading (such
+as `Aug 1, 2023`). Modification dates, deadlines and footer dates do not establish
+a new publication date. Recrawl to extract dates missing from older saved rows;
+regenerating a report cannot retrieve metadata that was never stored. Some feeds
+still supply approximate dates; verify questionable dates on the source page.
+
+These are report filters, not destructive deletions: old and undated postings
+remain in the database for history. Database-wide totals and crawl counts can
+therefore include hidden jobs. Regenerate the report to apply current filters
+even without another crawl. The same rules apply to imports and demo snapshots,
+which can eventually yield an empty report.
 
 ### What “robots.txt disallows” means
 
@@ -462,9 +473,10 @@ a wrong call is visible instead of mysterious.
 * **Dutch- and German-language postings are hidden on purpose**, including
   under "Show excluded". Language detection uses a lightweight text heuristic;
   short or ambiguous descriptions fall back to the saved language label.
-  PhD roles, academic internships requiring university enrolment, and roles
-  demanding Dutch or German are also excluded. These other exclusions remain
-  available under "Show excluded" when they pass the language and age filters.
+  Recognised mandatory languages beyond English/French are hidden too.
+  PhD roles and academic internships requiring university enrolment are also
+  excluded. These other exclusions remain available under "Show excluded"
+  when they pass the language and age filters.
   To relax a scoring exclusion, change `EXCLUDE_IF` in `config.py` and run
   `python3 tools/jobfinder.py rescore`; report-level language and age filters
   still apply.

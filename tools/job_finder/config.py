@@ -154,6 +154,7 @@ PENALTY = {
     "senior_title": -8,      # "Senior"/"Head"/"Lead" in the title
     "years_over_reach": -12,
     "dutch_required": -10,   # Dutch demanded: excluded, see EXCLUDE_IF
+    "other_language_required": -10,  # e.g. Greek, Spanish or Arabic demanded
     "german_required": -4,   # German demanded: excluded, see EXCLUDE_IF
     "phd": -25,              # PhD / doctoral role: excluded, see EXCLUDE_IF
     "academic_internship": -15,  # internship requiring university enrolment
@@ -171,6 +172,9 @@ PENALTY = {
 # postings. A posting that hits one of these is hidden from the main list
 # and visible only under the report's "Show excluded" toggle, with the
 # reason printed, so the rule can be argued with.
+# Reports separately hide language-requirement, Dutch/German advert, and
+# old/undated rows even under Show excluded. Other required languages now
+# have the same gate as Dutch/German.
 EXCLUDE_IF = {
     "commission_only": True,
     "deadline_passed": True,
@@ -179,6 +183,7 @@ EXCLUDE_IF = {
     "phd": True,
     "dutch_required": True,
     "german_required": True,
+    "other_language_required": True,
     "academic_internship": True,
     "non_en_fr": True,
 }

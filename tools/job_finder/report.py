@@ -48,13 +48,15 @@ def render(db_path: Path, out_path: Path, *, run_id: int | None = None,
     try:
         rows = store.ranked(limit=limit, include_excluded=include_excluded,
                             new_since_run=run_id, posted_on_or_after=cutoff,
-                            hidden_languages=("nl", "de"))
+                            hidden_languages=("nl", "de"),
+                            hide_language_requirements=True)
         if hide_dead:
             # a dead link is a closed vacancy; keep it in the database, out of view
             rows = [r for r in rows if (r.get("link_status") or "") != "gone"]
         excluded_rows = store.ranked(limit=200, include_excluded=True,
                                      new_since_run=run_id, posted_on_or_after=cutoff,
-                                     hidden_languages=("nl", "de"))
+                                     hidden_languages=("nl", "de"),
+                                     hide_language_requirements=True)
         excluded_rows = [r for r in excluded_rows if r["excluded"]]
         stats = store.stats()
 
@@ -148,11 +150,12 @@ def _header(title, rows, stats, bands, run_id, cutoff) -> str:
     <p class="lede">{stats['scored']} postings scored out of 100 on skills,
     seniority, location, language, employer and freshness. {len(rows)} are
     shown here; the top block is what to read first, everything below can be
-    filtered. Dutch- and German-language postings are hidden. Postings dated
+    filtered. Dutch- and German-language postings and adverts requiring other
+    languages beyond English/French are hidden. Postings dated
     before {cutoff.isoformat()} (four weeks / 28 days before this report was
     generated) are hidden, including from excluded
-    results. Undated or unparseable postings remain visible with an unknown
-    date. Regenerate the report to refresh the cutoff.</p>
+    results. Postings with unknown or unparseable publication dates are hidden
+    because their age cannot be verified. Regenerate the report to refresh the cutoff.</p>
     <div class="chips">{chips}</div>
     <div class="statline">
       <div><b>{stats['scored'] - stats['excluded']}</b><span>scored and kept in database</span></div>
