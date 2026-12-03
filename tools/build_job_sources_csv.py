@@ -170,12 +170,20 @@ def write_summary(rows):
     OUT_SUMMARY.write_text("\n".join(out), encoding="utf-8")
 
 
-def main():
+def main(argv=None):
+    """Build the registry.
+
+    ``argv`` defaults to ``None`` so running this file directly still parses
+    the real command line (``--check``, ``--listings``). Callers that embed
+    the build -- notably ``jobfinder._csv`` -- must pass an explicit list
+    (``main([])``): argparse would otherwise parse *their* argv and die with
+    "unrecognized arguments: crawl --countries BE".
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="validate without writing")
     ap.add_argument("--listings", type=pathlib.Path, default=DEFAULT_LISTINGS,
                     help="CSV with id,listing_url (default: tracked listings.csv)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     rows = collect()
     assign_ids(rows)
