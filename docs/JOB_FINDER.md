@@ -3,8 +3,10 @@
 Reads `google_drive/job_sources_registry.csv`, visits the sources, scores every
 posting it finds, and writes one HTML page with the best ones at the top.
 
-**Python 3.9+, standard library only.** No `pip install`, no API key, no
-account. The whole thing is about 2,000 lines across nine small modules.
+**Python 3.9+, standard library only.** No `pip install` and no API key.
+The whole thing is about 7,000 lines across nineteen small modules. The one
+optional extra is LinkedIn: it runs only when `.env` carries your own
+credentials (see "LinkedIn, opt-in").
 
 ---
 
@@ -34,7 +36,8 @@ The imported URL takes precedence over a listing defined in Python. Other
 columns in the imported CSV do not change the Python registry metadata.
 Keyword search shortcuts are preserved but remain scoring rows, not crawl
 targets. Restricted-domain links are also preserved for manual use; the fetcher
-still refuses LinkedIn, Indeed, Glassdoor and Google Jobs. A filled URL is not
+still refuses Indeed, Glassdoor and Google Jobs unconditionally, and LinkedIn
+until `.env` carries credentials (see "LinkedIn, opt-in"). A filled URL is not
 a guarantee that a page exists, permits crawling or can be parsed.
 
 For a one-off build without updating the tracked input:
@@ -81,12 +84,16 @@ registry CSV ──► plan ──► fetch (cached, 1 req/host/1.5 s) ──►
       HTML report ◄── SQLite (dedupe + history) ◄── score out of 100 ┘
 ```
 
-1. **Plan.** The registry has 821 sources. A run takes a subset: by country, by
-   category, by priority. LinkedIn, Indeed, Glassdoor and Google Jobs are
-   filtered out at load, because their terms forbid it.
+1. **Plan.** The registry has 833 sources. A run takes a subset: by country, by
+   category, by priority. Indeed, Glassdoor and Google Jobs are filtered out at
+   load, because their terms forbid it. LinkedIn is filtered out too — until
+   `.env` carries credentials, in which case it is crawled as the account
+   owner (see "LinkedIn, opt-in" below).
 2. **Fetch.** Polite by construction: a real User-Agent naming the tool, one
    request per host at a time with a 1.5 second gap, `robots.txt` obeyed,
-   responses cached on disk for 12 hours.
+   responses cached on disk for 12 hours. (Authenticated LinkedIn requests
+   are the documented exception on both the User-Agent and `robots.txt`;
+   see "LinkedIn, opt-in".)
 3. **Parse.** Four adapters, tried in order:
 
    | adapter | when it fires | what it gives |
@@ -170,6 +177,89 @@ python3 tools/jobfinder.py crawl --query energy --query internships
 Overlapping queries are fine and expected: the same vacancy appears under
 several filters, and the fingerprint collapses them, keeping the copy that was
 scored first.
+
+---
+
+## LinkedIn, opt-in through `.env`
+
+LinkedIn is a registry source like any other — `login_required`, on the
+GLOBAL row and on the Belgium and Luxembourg keyword-search rows — and it
+stays out of every run until credentials exist. The whole policy lives in
+one place, `tools/job_finder/auth.py`, and every layer asks it the same
+question, so the planner, the fetcher and the CLI can never disagree:
+
+| layer | without `.env` credentials | with credentials |
+| --- | --- | --- |
+| planner (`registry.select`) | LinkedIn rows skipped; a note is printed when they were in scope | selected like any board, `L` flag in `sources` |
+| fetcher (`fetch.get`) | `refused: LinkedIn needs credentials …`, no request made | sent with your session cookie |
+| `crawl --query linkedin-…` | stops **before the first request**, with instructions | runs |
+| `verify` | link counts as `error`, no request made | HEAD with the session |
+
+Setting it up:
+
+```bash
+cp .env.example .env        # then fill it in; .env is git-ignored
+```
+
+Three credential styles, in order of robustness (details in `.env.example`):
+
+1. **`LINKEDIN_LI_AT`** — the session cookie copied from your own browser
+   (DevTools → Application → Cookies → linkedin.com). Recommended: it
+   survives the longest and never triggers a captcha.
+2. **`LINKEDIN_COOKIE`** — the whole `Cookie` request header pasted at once.
+3. **`LINKEDIN_EMAIL` + `LINKEDIN_PASSWORD`** — a real login, once per
+   process. LinkedIn answers a new machine with a captcha often enough that
+   the crawler detects it, says so, and points you at style 1.
+
+Real environment variables win over the file, nothing secret is ever
+logged or stored, and without credentials nothing at all changes: the
+default clone behaves exactly as it did before `.env.example` existed.
+
+Once configured:
+
+- **Saved searches.** `data/job_finder/queries.json` carries four LinkedIn
+  queries, each marked `"access": "login_required"`:
+
+  | id | what it runs |
+  | --- | --- |
+  | `linkedin-belgium-sustainability` | `keywords=sustainability`, Belgium |
+  | `linkedin-belgium-entry-level` | `keywords=environment ESG`, Belgium, entry-level filter (`f_E=2`) |
+  | `linkedin-brussels-internships` | `keywords=sustainability internship`, Brussels, internship filter (`f_E=1`) |
+  | `linkedin-luxembourg-sustainability` | `keywords=sustainability`, Luxembourg |
+
+  ```bash
+  python3 tools/jobfinder.py crawl --query linkedin-belgium-sustainability
+  ```
+
+- **Registry rows.** `--countries BE` now includes the Belgium row (and
+  `--countries LU` the Luxembourg one), and the ~130 company rows whose
+  imported `listing_url` is a LinkedIn keyword search become crawl targets
+  too — same delay, same scoring, same report.
+
+- **Parsing.** Search-result cards are read from the raw markup by a
+  dedicated branch in `adapters.extract_postings`, because the generic
+  reader cannot see them: LinkedIn's full-card links are empty overlays
+  with no text, and the card structure lives in class names. Each
+  `/jobs/view/…` detail page is then opened and verified exactly like any
+  other candidate link — LinkedIn embeds `schema.org/JobPosting` there — so
+  a LinkedIn posting scores with its real description, dates and employer,
+  not just a card title. Duplicate cards collapse on the job id, and
+  `refId`/`trackingId` are stripped so one job has one URL.
+
+- **Manners.** Everything else still applies: one request per 1.5 s per
+  host, at most `--max-details` (default 25) detail pages per source, a 12 h
+  cache. Two deliberate differences, both only ever active with
+  credentials: authenticated LinkedIn traffic carries a browser User-Agent
+  (the site rejects tool-branded ones outright) and skips the `robots.txt`
+  gate (it is the account holder reading their own job search, not an
+  anonymous harvest). An authwall or login bounce comes back as HTTP 200,
+  so the fetcher detects it by URL and page markers, reports
+  `linkedin: session rejected (authwall) — refresh LINKEDIN_LI_AT in .env`,
+  and never caches it — a stale authwall must not shadow a later good
+  fetch.
+
+Indeed, Glassdoor and Google Jobs remain refused unconditionally: no
+credential changes that.
 
 ## Commands
 
@@ -282,11 +372,12 @@ tools/job_finder/
   html.py                       tiny HTML and JSON-LD reader (stdlib only)
   dates.py                      "posted 6 days ago" → a date
   fetch.py                      polite HTTP + disk cache
+  auth.py                       .env credentials; the LinkedIn policy
   crawl.py                      the pipeline
   store.py                      SQLite schema and queries
   importer.py                   hand-saved pages
   report.py                     the HTML
-  tests/                        30 tests, no network
+  tests/                        103 tests, no network
 data/job_finder/
   demo/                         two captured EuroBrussels pages + manifest.json
                                 recording the URL and date of each capture
@@ -330,8 +421,9 @@ a wrong call is visible instead of mysterious.
 * **JavaScript-only career portals cannot be rendered.** Standard-library HTTP
   sees the raw HTML response; boards that render vacancies exclusively in
   client-side JavaScript produce no links unless saved by hand (`import`).
-* **Robots and terms are respected, which costs coverage.** LinkedIn and Indeed
-  are excluded by design. That is most of the market.
+* **Robots and terms are respected, which costs coverage.** Indeed, Glassdoor
+  and Google Jobs are excluded by design, and LinkedIn only runs with your own
+  session in `.env`. That is still most of the market.
 * **Dutch-language postings are scored low on purpose.** They are not winnable
   yet with Dutch "in progress". If that changes, change one number.
 * **The demo snapshot is a snapshot.** It is two pages captured on 12 November

@@ -12,6 +12,9 @@ out/*.pdf
 google_drive/
 *.tmp
 
+# credentials for the job finder (template: .env.example)
+.env
+
 # job finder output (reproducible from the registry + a crawl)
 data/job_finder/opportunities.db
 data/job_finder/live.db

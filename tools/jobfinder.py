@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+from job_finder import auth                             # noqa: E402
 from job_finder import config as C                      # noqa: E402
 from job_finder import registry as reg                  # noqa: E402
 from job_finder.crawl import crawl                      # noqa: E402
@@ -134,6 +135,16 @@ def cmd_crawl(args) -> int:
     if getattr(args, "query", None):
         # a query names one saved search; the registry rows are not used
         chosen = _query_sources(args)
+        blocked = [s for s in chosen if auth.refusal(s.target)]
+        if blocked:
+            # Fail loudly before the first fetch: a LinkedIn query without
+            # .env credentials would otherwise crawl nothing and look broken.
+            names = ", ".join(s.name for s in blocked)
+            sys.exit(
+                f"cannot crawl {names}: LinkedIn credentials are missing.\n"
+                "  copy .env.example to .env and set LINKEDIN_LI_AT\n"
+                "  (browser cookie, recommended) or LINKEDIN_EMAIL + "
+                "LINKEDIN_PASSWORD")
         print(f"{len(chosen)} queries selected")
         store = Store(Path(args.db))
         report = crawl(chosen, keywords, store, Path(args.cache),
@@ -147,14 +158,22 @@ def cmd_crawl(args) -> int:
         print(f"database: {args.db}")
         print(f"next: python3 tools/jobfinder.py report --run {report.run_id}")
         return 0
-    chosen = reg.select(
-        sources,
+    filters = dict(
         countries=_split(args.countries),
         categories=[c.strip() for c in args.categories.split(",")] if args.categories else None,
         priorities=[int(p) for p in args.priorities.split(",")] if args.priorities else None,
         names=[n.strip() for n in args.name.split(",")] if args.name else None,
-        include_restricted=args.include_restricted,
     )
+    chosen = reg.select(sources, include_restricted=args.include_restricted,
+                        **filters)
+    if not auth.linkedin_ready():
+        # LinkedIn rows were in scope for this filter but were dropped for
+        # want of credentials. Say so once, instead of silently running a
+        # smaller crawl than the user asked for.
+        in_scope = reg.select(sources, include_restricted=True, **filters)
+        if any(auth.is_linkedin_url(s.target) for s in in_scope):
+            print("note: LinkedIn sources skipped — no credentials in .env "
+                  "(.env.example shows how)")
     if getattr(args, "demo", False):
         # The demo runs only pages we actually captured.
         #
@@ -407,7 +426,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--demo", action="store_true",
                    help="crawl the committed demo snapshot")
     c.add_argument("--include-restricted", action="store_true",
-                   help="include login and tos_restricted sources (still not fetched)")
+                   help="include login and tos_restricted sources (LinkedIn "
+                        "still needs .env credentials; the rest stay unfetched)")
     c.add_argument("--quiet", action="store_true")
     c.add_argument("--cache", default=str(DEFAULT_CACHE))
     c.set_defaults(func=cmd_crawl)

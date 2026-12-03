@@ -79,6 +79,9 @@ python3 tools/jobfinder.py report --run 1 --open
 python3 tools/jobfinder.py crawl --countries BE,LU     # the real thing
 python3 tools/jobfinder.py crawl --query energy --query internships
 python3 tools/jobfinder.py verify                      # are the links still alive?
+
+# LinkedIn is opt-in: cp .env.example .env and fill it in first, then
+python3 tools/jobfinder.py crawl --query linkedin-belgium-sustainability
 ```
 
 ### Running it from PyCharm
@@ -145,12 +148,18 @@ arithmetic for each posting is printed in the report, so a wrong ranking is
 visible rather than mysterious. Full write-up in `docs/JOB_FINDER.md`, the
 formula in `docs/SCORING.md`.
 
-Two things it will not do: scrape LinkedIn or Indeed (their terms forbid it),
-and decide for you. It ranks; you read the top twelve.
+Two things it will not do: scrape Indeed or Glassdoor (their terms forbid
+it), and decide for you. It ranks; you read the top twelve. LinkedIn is the
+exception that needs your say-so: put your own session cookie in `.env`
+(the tracked template is `.env.example`) and it joins the crawl as you, at
+one request per 1.5 seconds; leave `.env` out and it stays off, exactly as
+before.
 
 ### How the crawler finds the careers page
 
-Most registry rows have **no careers URL** — 808 of 821 point at a site root.
+Most registry rows have **no careers URL** — 783 of 833 define no listing
+path of their own, so the fetched URL is usually the site root (or a
+`listing_url` imported from `data/job_finder/listings.csv`).
 Fetching a root returns marketing copy, so the crawl would come back with
 nothing useful. The crawler therefore works in two steps:
 

@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, timedelta
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from typing import Optional
 
 from . import config as C
@@ -1463,6 +1464,243 @@ def _titlecase(text: str) -> str:
     return " ".join(out)
 
 
+# --------------------------------------------------------------------------- #
+# LinkedIn /jobs/search results
+# --------------------------------------------------------------------------- #
+# LinkedIn is the one source that needs a session (auth.py) and the one whose
+# result cards cannot be read through the generic Page reader: the card
+# markup lives in class names, and the "full link" that covers each card is
+# an empty overlay, so H.parse never even records those anchors. The cards
+# are parsed from the raw HTML here, before the generic chain — the same
+# idea as the RSS branch in extract_postings. Detail pages are NOT handled
+# here: LinkedIn embeds schema.org JobPosting on /jobs/view/, and the normal
+# chain (jsonld first, then the detail verifier) owns those.
+
+def _linkedin_search_url(url: str) -> bool:
+    """True for a LinkedIn job *search* page, never for /jobs/view/."""
+    try:
+        parts = up.urlsplit(url or "")
+    except ValueError:
+        return False
+    if "linkedin." not in (parts.netloc or "").lower():
+        return False
+    path = (parts.path or "").rstrip("/")
+    return path == "/jobs" or path.startswith("/jobs/search")
+
+
+def _linkedin_job_url(href: str) -> str:
+    """Canonical detail URL: drop refId/trackingId so dedupe sees one job."""
+    url = up.urljoin("https://www.linkedin.com", href)
+    parts = up.urlsplit(url)
+    return up.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+
+_VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input",
+              "link", "meta", "param", "source", "track", "wbr",
+              # svg internals that show up inside cards
+              "path", "circle", "rect", "use", "stop"}
+
+
+class _LinkedInCards(HTMLParser):
+    """Job cards on a LinkedIn /jobs/search results page.
+
+    Recognised structure (stable for years, redesigns keep the classes)::
+
+        <li class="jobs-search-results__list-item"
+            data-entity-urn="urn:li:jobPosting:40123...">
+          <a class="base-card__full-link"
+             href="https://www.linkedin.com/jobs/view/slug-40123/?refId=…">…</a>
+          <img alt="Employer">
+          <h3 class="base-search-card__title">Title</h3>
+          <h4 class="base-search-card__subtitle"><a>Employer</a></h4>
+          <span class="job-search-card__location">Brussels, Belgium</span>
+          <time class="job-search-card__listdate"
+                datetime="2026-11-28">2 days ago</time>
+
+    One field is captured at a time with a depth counter, because the
+    company name sits inside a nested anchor and the location can hold
+    nested spans. ``img alt`` is kept separately as the employer of last
+    resort (LinkedIn puts the company name there).
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.cards: list[dict] = []
+        self._card: dict | None = None
+        self._field: str | None = None    # title | employer | location | posted | link_text
+        self._field_tag = ""
+        self._depth = 0
+        self._buf: list[str] = []
+
+    # ------------------------------------------------------------- capture
+    def _start_field(self, field: str, tag: str) -> None:
+        if self._field is not None:
+            return
+        self._field, self._field_tag = field, tag
+        self._depth, self._buf = 0, []
+
+    def _flush_field(self) -> None:
+        card, field, buf = self._card, self._field, self._buf
+        text = re.sub(r"\s+", " ", "".join(buf)).strip()
+        self._field, self._field_tag, self._depth, self._buf = None, "", 0, []
+        if card is None or not text:
+            return
+        if field == "link_text":
+            if not card["title"]:          # the overlay's sr-only label
+                card["title"] = text
+        elif field == "posted":
+            if not card["posted"]:         # a datetime attr already wins
+                card["posted"] = text
+        elif field in card:
+            card[field] = text             # class-based values win
+
+    def _new_card(self) -> None:
+        self._close_card()
+        self._card = {"url": "", "title": "", "employer": "", "img_alt": "",
+                      "location": "", "posted": ""}
+
+    def _close_card(self) -> None:
+        self._flush_field()
+        card = self._card
+        if card is not None:
+            if not card["employer"]:
+                card["employer"] = card["img_alt"]
+            if card["url"] or card["title"]:
+                self.cards.append(card)
+        self._card = None
+
+    # --------------------------------------------------------------- tags
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = " " + (a.get("class") or "") + " "
+        href = a.get("href") or ""
+
+        if tag in _VOID_TAGS:
+            if tag == "img" and self._card is not None:
+                alt = (a.get("alt") or "").strip()
+                if alt and not self._card["img_alt"]:
+                    self._card["img_alt"] = alt
+            return
+
+        if self._field is not None:
+            self._depth += 1
+
+        urn = a.get("data-entity-urn") or ""
+        if urn.startswith("urn:li:jobPosting:") or \
+                "jobs-search-results__list-item" in cls:
+            self._new_card()
+
+        if tag == "a" and "/jobs/view/" in href:
+            if self._card is None:
+                self._new_card()
+            if not self._card["url"]:
+                self._card["url"] = _linkedin_job_url(href)
+            self._start_field("link_text", tag)
+            return
+
+        if self._field is None and self._card is not None:
+            if "base-search-card__title" in cls:
+                self._start_field("title", tag)
+            elif "base-search-card__subtitle" in cls:
+                self._start_field("employer", tag)
+            elif "job-search-card__location" in cls:
+                self._start_field("location", tag)
+            elif "job-search-card__listdate" in cls:
+                dt = (a.get("datetime") or "").strip()
+                if dt and not self._card["posted"]:
+                    self._card["posted"] = dt
+                self._start_field("posted", tag)
+
+    def handle_endtag(self, tag):
+        if tag in _VOID_TAGS or self._field is None:
+            return
+        if self._depth == 0:
+            if tag == self._field_tag:
+                self._flush_field()
+        else:
+            self._depth -= 1
+
+    def handle_data(self, data):
+        if self._field is not None:
+            self._buf.append(data)
+
+    def result(self) -> list[dict]:
+        self._close_card()
+        return self.cards
+
+
+# href first, then whatever attributes follow, then the anchor body
+_VIEW_ANCHOR = re.compile(
+    r'<a\b[^>]*?href="([^"]*/jobs/view/[^"]+)"([^>]*)>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL)
+
+
+def _linkedin_cards_from_anchors(html_text: str) -> list[dict]:
+    """Fallback when the card classes are gone but the anchors remain."""
+    out: list[dict] = []
+    for m in _VIEW_ANCHOR.finditer(html_text or ""):
+        href, after, inner = m.group(1), m.group(2), m.group(3)
+        text = H.strip_tags(inner)
+        if not text:
+            al = re.search(r'aria-label="([^"]+)"', after)
+            text = al.group(1) if al else ""
+        if not text:
+            continue
+        out.append({"url": _linkedin_job_url(href), "title": text,
+                    "employer": "", "img_alt": "", "location": "",
+                    "posted": ""})
+    return out
+
+
+def _postings_from_cards(cards: list[dict], ctx: Context) -> list[Posting]:
+    out: list[Posting] = []
+    seen: set[str] = set()
+    for card in cards:
+        url = card.get("url") or ""
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        title = _clean_title(card.get("title", ""))
+        if not title or is_header_or_hub_title(title, ""):
+            continue
+        town = card.get("location", "")
+        employer = card.get("employer") or ctx.source.name
+        p = Posting(
+            url=url,
+            title=title,
+            raw_title=card.get("title", ""),
+            employer=employer,
+            country=_country_code(town) or ctx.source.country,
+            location=town,
+            language="",
+            posted=parse_date(card.get("posted", ""), ctx.today),
+            source_id=ctx.source.id,
+            source_name=ctx.source.name,
+            adapter="linkedin",
+        )
+        p.seniority = detect(p.title)
+        out.append(p)
+    return out
+
+
+def _linkedin_search_postings(html_text: str, ctx: Context) -> list[Posting]:
+    """Cards from a LinkedIn search page, as Posting objects."""
+    parser = _LinkedInCards()
+    try:
+        parser.feed(html_text)
+        parser.close()
+        cards = parser.result()
+    except Exception:                                          # noqa: BLE001
+        cards = []
+    out = _postings_from_cards(cards, ctx)
+    if not out:
+        # Classes gone (redesign) or titles only in aria-labels: fall back to
+        # the raw anchors. An empty result here means "let the generic chain
+        # try", not "no jobs on this page".
+        out = _postings_from_cards(_linkedin_cards_from_anchors(html_text), ctx)
+    return out
+
+
 def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
     """(postings, adapter_name). Never raises; a bad page yields nothing."""
     if not html_text or not html_text.strip():
@@ -1482,6 +1720,17 @@ def extract_postings(html_text: str, ctx: Context) -> tuple[list[Posting], str]:
     stripped = html_text.lstrip()
     if stripped.startswith(("{", "[")):
         return [], "json"
+
+    # LinkedIn /jobs/search results, parsed from the raw markup (see the
+    # block above). Only the search page is taken over: /jobs/view/ keeps
+    # going through the normal chain, where jsonld wins.
+    if _linkedin_search_url(ctx.base_url):
+        li_posts = [
+            p for p in _linkedin_search_postings(html_text, ctx)
+            if p.title and not is_header_or_hub_title(p.title, p.employer)
+        ]
+        if li_posts:
+            return li_posts, "linkedin"
 
     try:
         page = H.parse(html_text)

@@ -8,6 +8,11 @@ employer sits in.
 Without this, a crawl of a board with filters could only guess, and a posting
 found under /jobs/energy inherited whatever the registry row said, which is
 nothing.
+
+``access`` carries the fetch policy: the default ``open`` behaves like any
+registry row, while ``login_required`` marks a search that only runs with
+credentials in ``.env`` (LinkedIn). The crawler refuses it with instructions
+rather than silently fetching nothing.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ class Query:
     size: str = ""
     why: str = ""
     source_id: str = ""
+    access: str = "open"    # "login_required" = needs .env credentials
 
     def as_source(self) -> Source:
         """A synthetic registry row, so the crawler needs no special case."""
@@ -44,7 +50,7 @@ class Query:
             language=(self.language or "")[:2],
             sector=self.sector,
             size=self.size,
-            access="open",
+            access=(self.access or "open").strip() or "open",
             fit="high",
             priority=1,
             verified="yes",
@@ -72,6 +78,7 @@ def load(path: Path | str) -> list[Query]:
             size=raw.get("size", ""),
             why=raw.get("why", ""),
             source_id=raw.get("source_id", ""),
+            access=(raw.get("access") or "open").strip() or "open",
         ))
     return out
 

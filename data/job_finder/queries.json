@@ -9,7 +9,10 @@
     "",
     "Add one by copying a block. 'country' and 'language' are what the postings",
     "inherit when the page itself does not say; 'sector' feeds the employer",
-    "component of the score."
+    "component of the score.",
+    "'access': 'login_required' marks a search that only runs with LinkedIn",
+    "credentials in .env (.env.example shows how); without them the crawl",
+    "stops with instructions instead of returning nothing."
   ],
   "queries": [
     {
@@ -132,6 +135,50 @@
       "sector": "public_body",
       "why": "entry-level I-1 internships across UNEP, UNDP, UNFCCC, FAO and UNECE",
       "source_id": "institution-GLOBAL-un-environment-sustainability-internships-untalent"
+    },
+    {
+      "id": "linkedin-belgium-sustainability",
+      "board": "LinkedIn",
+      "label": "Sustainability jobs in Belgium",
+      "url": "https://www.linkedin.com/jobs/search/?keywords=sustainability&location=Belgium",
+      "country": "BE",
+      "language": "en",
+      "sector": "env_consulting",
+      "why": "LinkedIn's keyword search over the whole Belgian market, including roles never posted on the boards",
+      "access": "login_required"
+    },
+    {
+      "id": "linkedin-belgium-entry-level",
+      "board": "LinkedIn",
+      "label": "Environment & ESG, entry level (BE)",
+      "url": "https://www.linkedin.com/jobs/search/?keywords=environment%20ESG&location=Belgium&f_E=2",
+      "country": "BE",
+      "language": "en",
+      "sector": "env_consulting",
+      "why": "the entry-level experience filter (f_E=2) cuts the senior noise the boards cannot",
+      "access": "login_required"
+    },
+    {
+      "id": "linkedin-brussels-internships",
+      "board": "LinkedIn",
+      "label": "Sustainability internships, Brussels",
+      "url": "https://www.linkedin.com/jobs/search/?keywords=sustainability%20internship&location=Brussels%2C%20Belgium&f_E=1",
+      "country": "BE",
+      "language": "en",
+      "sector": "env_consulting",
+      "why": "the internship experience filter (f_E=1) in Brussels, the band this CV can win",
+      "access": "login_required"
+    },
+    {
+      "id": "linkedin-luxembourg-sustainability",
+      "board": "LinkedIn",
+      "label": "Sustainability jobs in Luxembourg",
+      "url": "https://www.linkedin.com/jobs/search/?keywords=sustainability&location=Luxembourg",
+      "country": "LU",
+      "language": "en",
+      "sector": "finance",
+      "why": "the same keyword search across the Luxembourg finance and EU bubble",
+      "access": "login_required"
     }
   ]
 }

@@ -3,6 +3,10 @@
 The CSV is the contract with ``tools/build_job_sources_csv.py``. Keep them in
 step: if a column is renamed there, this module fails loudly rather than
 silently scoring everything zero.
+
+Selection policy lives here too, and it asks ``auth.refusal`` — the same
+function the fetcher uses — so a row the planner lets through (barring
+``--include-restricted``) is a row the fetcher will actually fetch.
 """
 
 from __future__ import annotations
@@ -10,7 +14,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from . import config as C
+from . import auth
 from .model import Keyword, Source
 
 REQUIRED = ("id", "category", "country", "name", "url", "access")
@@ -94,11 +98,6 @@ def _keyword(row: dict) -> Keyword | None:
 # query selection: "a run" is a subset of the registry
 # --------------------------------------------------------------------------- #
 
-def _is_tos_restricted_url(url: str) -> bool:
-    low = (url or "").lower()
-    return any(blocked in low for blocked in C.NEVER_FETCH)
-
-
 def select(sources: list[Source], *, countries: list[str] | None = None,
            categories: list[str] | None = None, priorities: list[int] | None = None,
            names: list[str] | None = None, max_countries: list[str] | None = None,
@@ -120,9 +119,11 @@ def select(sources: list[Source], *, countries: list[str] | None = None,
     out = []
     for s in sources:
         if not include_restricted:
-            if s.access in {"tos_restricted", "login_required"}:
+            if s.access == "login_required" and not auth.can_login(s.target):
                 continue
-            if _is_tos_restricted_url(s.target):
+            if s.access == "tos_restricted":
+                continue
+            if auth.refusal(s.target):
                 continue
         if wanted_countries is not None:
             in_country = s.country in wanted_countries
