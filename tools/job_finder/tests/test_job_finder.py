@@ -1304,6 +1304,118 @@ class RealWorldCareerPortalsRegressionTest(unittest.TestCase):
         self.assertEqual(len(postings), 1)
         self.assertEqual(postings[0].title, "Sustainability & CSRD Consultant")
 
+    def test_workday_board_detection_and_path_guards(self):
+        """A myworkdayjobs board URL maps to CXS params; detail/API paths never do."""
+        from job_finder.ats import detect_json_job_api
+
+        d = detect_json_job_api("https://aliaxis.wd3.myworkdayjobs.com/Aliaxis", "")
+        self.assertIsNotNone(d)
+        self.assertEqual(d["kind"], "workday")
+        self.assertEqual(d["tenant"], "aliaxis")
+        self.assertEqual(d["site"], "Aliaxis")
+        self.assertEqual(d["locale"], "")
+
+        d2 = detect_json_job_api(
+            "https://slrconsulting.wd103.myworkdayjobs.com/en-GB/SLRCareers", "")
+        self.assertEqual(d2["tenant"], "slrconsulting")
+        self.assertEqual(d2["locale"], "en-GB")
+        self.assertEqual(d2["site"], "SLRCareers")
+
+        # Detail page, CXS endpoint itself, and non-Workday boards: no match.
+        self.assertIsNone(detect_json_job_api(
+            "https://aliaxis.wd3.myworkdayjobs.com/en-US/Aliaxis/job/"
+            "CO---Madrid/X_R-1", ""))
+        self.assertIsNone(detect_json_job_api(
+            "https://aliaxis.wd3.myworkdayjobs.com/wday/cxs/aliaxis/Aliaxis/jobs", ""))
+        self.assertIsNone(detect_json_job_api("https://www.kbc.com/en-be/Careers", ""))
+
+    def test_workday_cxs_post_list_and_json_detail_description(self):
+        """Workday SPA board: CXS POST list + Accept: application/json detail."""
+        import json as _json
+        from unittest.mock import patch
+        from job_finder.crawl import crawl
+        from job_finder.fetch import Response
+
+        board = "https://aliaxis.wd3.myworkdayjobs.com/Aliaxis"
+        cxs_jobs = "https://aliaxis.wd3.myworkdayjobs.com/wday/cxs/aliaxis/Aliaxis/jobs"
+        shell_html = ("<html><head><title>Search for Jobs</title></head>"
+                      "<body>Search for Jobs page is loaded</body></html>")
+        long_desc = ("<p>Lead carbon accounting, CSRD double-materiality reporting and "
+                     "GHG Protocol inventories for Belgian industrial clients, "
+                     "including Scope 3 value-chain data and assurance preparation.</p>")
+        page1 = _json.dumps({
+            "total": 3,
+            "jobPostings": [
+                {"title": "Sustainability Consultant Belgium",
+                 "externalPath": "/job/BE---Brussels/Sustainability-Consultant-Belgium_R-100",
+                 "locationsText": "BE - Brussels", "postedOn": "Posted Today"},
+                {"title": "Carbon Analyst",
+                 "externalPath": "/job/BE---Ghent/Carbon-Analyst_R-101",
+                 "locationsText": "BE - Ghent", "postedOn": "Posted 2 Days Ago"},
+            ],
+        })
+        page2 = _json.dumps({
+            "total": 3,
+            "jobPostings": [
+                {"title": "Tiny Role",
+                 "externalPath": "/job/BE---Antwerp/Tiny-Role_R-102",
+                 "locationsText": "BE - Antwerp", "postedOn": "Posted 30+ Days Ago"},
+            ],
+        })
+        details = {
+            board + "/job/BE---Brussels/Sustainability-Consultant-Belgium_R-100":
+                _json.dumps({"jobPostingInfo": {"jobDescription": long_desc}}),
+            board + "/job/BE---Ghent/Carbon-Analyst_R-101":
+                _json.dumps({"jobPostingInfo": {"jobDescription": long_desc}}),
+            board + "/job/BE---Antwerp/Tiny-Role_R-102":
+                _json.dumps({"jobPostingInfo": {"jobDescription": "<p>Too short.</p>"}}),
+        }
+        post_calls: list[tuple[str, dict]] = []
+
+        def fake_post(u: str, payload: dict) -> Response:
+            post_calls.append((u, payload))
+            if u != cxs_jobs:
+                return Response(url=u, status=404, text="", error="404")
+            text = page1 if payload.get("offset") == 0 else page2
+            return Response(url=u, status=200, text=text,
+                            content_type="application/json")
+
+        def fake_get(u: str, accept: str | None = None) -> Response:
+            if u == board:
+                return Response(url=u, status=200, text=shell_html,
+                                content_type="text/html")
+            if u in details and accept == "application/json":
+                return Response(url=u, status=200, text=details[u],
+                                content_type="application/json")
+            return Response(url=u, status=404, text="", error="404")
+
+        src = Source(
+            id="company-BE-aliaxis", name="Aliaxis", category="company", country="BE",
+            url="https://aliaxis.com", listing_url=board,
+            language="en", sector="env_consulting", size="large",
+            access="open", fit="high", priority=1, verified="", notes="",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "aliaxis.db")
+            try:
+                with patch("job_finder.crawl.Fetcher.post", side_effect=fake_post), \
+                     patch("job_finder.crawl.Fetcher.get", side_effect=fake_get):
+                    rep = crawl([src], CORE, store, Path(tmp) / "cache",
+                                verbose=False)
+                # Two pages paginated by offset, one detail too short to keep.
+                self.assertEqual([u for u, _ in post_calls], [cxs_jobs, cxs_jobs])
+                self.assertEqual(rep.postings, 2)
+                rows = {r["title"]: r for r in store.ranked()}
+                self.assertEqual(
+                    set(rows),
+                    {"Sustainability Consultant Belgium", "Carbon Analyst"})
+                self.assertIn("CSRD double-materiality",
+                              rows["Sustainability Consultant Belgium"]["description"])
+                self.assertEqual(rows["Carbon Analyst"]["country"], "BE")
+            finally:
+                store.close()
+
 
 class CrawlAccuracyAndEuUnRegressionTest(unittest.TestCase):
     """Regressions from the 340-source Belgian crawl audit + EU & UN portals."""

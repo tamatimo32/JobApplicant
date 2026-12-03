@@ -44,7 +44,6 @@ c("BE", "Chaudfontaine Energie", "https://www.chaudfontaine-energie.be", "energy
   "sme", "low", 3)
 
 # --- water, soil and remediation specialists
-c("BE", "Sorescu", "https://www.sorescu.be", "water", "sme", "high")
 c("BE", "Bodemkundige Dienst van Belgie", "https://www.bdb.be", "water", "sme", "medium", 3)
 c("BE", "Grondwerken Verheyden", "https://www.grondwerkenverheyden.be", "water", "sme",
   "low", 3)
@@ -83,8 +82,6 @@ c("BE", "Verstraete IML", "https://www.verstraete-iml.com", "packaging", "mid")
 c("BE", "Dekapack", "https://www.dekapack.be", "packaging", "sme", "medium", 3)
 c("BE", "Comart", "https://www.comart.be", "packaging", "sme", "medium", 3)
 c("BE", "Pacombi", "https://www.pacombi.be", "packaging", "sme", "medium", 3)
-c("BE", "Eco-Oh!", "https://www.eco-oh.be", "waste", "sme", "high", 2,
-  "Recycled plastic compounds; a close match to the packaging angle.")
 c("BE", "ETAP Lighting", "https://www.etaplighting.com", "industry", "mid", "medium", 2)
 c("BE", "Reynaers Aluminium", "https://www.reynaers.be", "buildings", "large", "medium", 2)
 c("BE", "Sioen Industries", "https://www.sioen.com", "industry", "large", "medium", 3)
@@ -129,8 +126,6 @@ fed("Essenscia", "https://www.essenscia.be", "chemicals",
 fed("FEBEG", "https://www.febeg.be", "energy",
     "Electricity and gas producers and suppliers; member list is the whole "
     "Belgian energy sector in one page.")
-fed("FEBELPACK", "https://www.febelpack.be", "packaging",
-    "Packaging industry federation; SME-heavy member directory.")
 fed("Comeos", "https://www.comeos.be", "retail",
     "Retail federation; sustainability and packaging roles across members.")
 fed("Fevia", "https://www.fevia.be", "agri_food",

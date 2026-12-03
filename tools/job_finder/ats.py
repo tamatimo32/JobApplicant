@@ -552,10 +552,41 @@ def crawl_vacancy_sitemap(
 
 
 # --------------------------------------------------------------------------- #
-# Public JSON Job Board APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive, RemoteOK)
+# Public JSON Job Board APIs (Recruitee, Jibe/iCIMS, Greenhouse, Remotive,
+# RemoteOK, Workday CXS)
 # --------------------------------------------------------------------------- #
 
 _GH_BOARD_PATH_RE = re.compile(r"^/(?:v1/boards/)?([a-z0-9_-]+)(?:/jobs)?/?$", re.I)
+_WD_LOCALE_SEG_RE = re.compile(r"^[a-z]{2}(?:-[a-z]{2})?$", re.I)
+
+
+def _workday_board(url: str) -> Optional[dict[str, str]]:
+    """Workday CXS parameters for ``host/{site}`` or ``host/{locale}/{site}``.
+
+    The board's search page is a JavaScript shell for most clients; its job
+    list lives at ``/wday/cxs/{tenant}/{site}/jobs`` (POST, tenant = the
+    host's first label) and each job at ``/{locale}/{site}/job/...`` answers
+    ``application/json`` with the full description. Detail and API paths
+    (three segments or more) never match.
+    """
+    if not url or is_error_page_url(url):
+        return None
+    sp = up.urlsplit(url)
+    host = sp.netloc.lower()
+    if not host.endswith(".myworkdayjobs.com"):
+        return None
+    segs = [s for s in (sp.path or "/").split("/") if s]
+    if len(segs) == 1:
+        locale, site = "", segs[0]
+    elif len(segs) == 2 and _WD_LOCALE_SEG_RE.match(segs[0]):
+        locale, site = segs[0], segs[1]
+    else:
+        return None
+    if not site or site.lower() in {"job", "jobs", "search"}:
+        return None
+    tenant = host.split(".")[0]
+    return {"origin": f"{sp.scheme}://{sp.netloc}", "tenant": tenant,
+            "locale": locale, "site": site}
 
 
 def detect_json_job_api(url: str, body_text: str = "") -> Optional[dict[str, str]]:
@@ -572,6 +603,9 @@ def detect_json_job_api(url: str, body_text: str = "") -> Optional[dict[str, str
         return {"kind": "remotive", "api_url": url}
     if "remoteok.com" in host and path.rstrip("/").lower() == "/api":
         return {"kind": "remoteok", "api_url": url}
+    workday = _workday_board(url)
+    if workday is not None:
+        return {"kind": "workday", **workday}
     if "greenhouse.io" in host:
         m = _GH_BOARD_PATH_RE.match(path)
         if m:
@@ -588,6 +622,129 @@ def detect_json_job_api(url: str, body_text: str = "") -> Optional[dict[str, str
     return None
 
 
+def _crawl_workday_api(
+    info: dict[str, str],
+    *,
+    source: Source,
+    language_hint: str,
+    today: date,
+    fetcher: Fetcher,
+    priority_fn: Callable[[Posting], tuple],
+    country_resolver: Optional[Callable[[str], str]] = None,
+    max_details: int,
+) -> tuple[list[Posting], int]:
+    """Workday CXS: POST the job list, then read each description as JSON."""
+    origin = info.get("origin", "")
+    locale = info.get("locale", "")
+    site = info.get("site", "")
+    tenant = info.get("tenant") or origin.split("//", 1)[-1].split(".")[0]
+    board = f"{origin}/" + (f"{locale}/{site}" if locale else site)
+    # POST /wday/cxs/{tenant}/{site}/jobs — tenant is the host's first label
+    # (aliaxis.wd3… → aliaxis); a tenant-less path is Workday's other shape.
+    cxs_forms = [f"{origin}/wday/cxs/{tenant}/{site}"]
+    if tenant != site:
+        cxs_forms.append(f"{origin}/wday/cxs/{site}")
+    requests_made = 0
+
+    def _resolve_country(loc_str: str) -> str:
+        if country_resolver and loc_str:
+            c = country_resolver(loc_str)
+            if c:
+                return c
+        return source.country
+
+    candidates: list[Posting] = []
+    offset = 0
+    total = 0
+    cxs_idx = 0
+    while True:
+        wresp = fetcher.post(
+            f"{cxs_forms[cxs_idx]}/jobs",
+            {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""},
+        )
+        requests_made += 1
+        data = None
+        if wresp.ok:
+            try:
+                data = json.loads(wresp.text)
+            except ValueError:
+                data = None
+        if not isinstance(data, dict):
+            if cxs_idx < len(cxs_forms) - 1:
+                cxs_idx += 1
+                continue
+            break
+        total = int(data.get("total") or 0)
+        jobs = data.get("jobPostings") or []
+        for j in jobs:
+            if not isinstance(j, dict):
+                continue
+            ext = str(j.get("externalPath") or "").strip().lstrip("/")
+            if not ext:
+                continue
+            job_url = f"{board}/{ext}" if ext.startswith("job/") else f"{board}/job/{ext}"
+            raw_title = str(j.get("title") or "").strip()
+            title = clean_title(raw_title, source.name)
+            if not title or is_header_or_hub_title(title, source.name):
+                continue
+            loc = str(j.get("locationsText") or "").strip()
+            cc = _resolve_country(loc)
+            if source.country and source.category == "company" and cc and cc != source.country and loc:
+                if not _location_matches_country(loc, source.country):
+                    continue
+            posted_raw = str(j.get("postedOn") or "").replace("+", " ")
+            p = Posting(
+                url=job_url,
+                title=title,
+                raw_title=raw_title,
+                employer=source.name,
+                country=cc,
+                location=loc,
+                language="",
+                posted=parse_date(posted_raw, today),
+                description="",
+                source_id=source.id,
+                source_name=source.name,
+                adapter="workday-api",
+                verified=True,
+            )
+            p.seniority = detect(p.title)
+            candidates.append(p)
+        offset += len(jobs)
+        if not jobs or offset >= total or offset >= C.MAX_POSTINGS_PER_SOURCE:
+            break
+
+    # Titles first, descriptions only for the postings most likely to score:
+    # one JSON detail request each, capped like every other verifier.
+    candidates.sort(key=priority_fn)
+    verified: list[Posting] = []
+    detail_fetches = 0
+    for p in candidates:
+        if detail_fetches >= max_details:
+            break
+        detail_fetches += 1
+        dresp = fetcher.get(p.url, accept="application/json")
+        if not dresp.ok:
+            continue
+        requests_made += 1
+        try:
+            ddata = json.loads(dresp.text)
+        except ValueError:
+            continue
+        info_d = ddata.get("jobPostingInfo") if isinstance(ddata, dict) else None
+        if not isinstance(info_d, dict):
+            continue
+        desc = _html_fragment_to_text(str(info_d.get("jobDescription") or ""))
+        if len(desc) < 100:
+            continue
+        p.description = desc[:8000]
+        p.language = detect_language(p.description, fallback=language_hint)
+        verified.append(p)
+
+    verified.sort(key=priority_fn)
+    return verified[: C.MAX_POSTINGS_PER_SOURCE], requests_made
+
+
 def crawl_json_job_api(
     info: dict[str, str],
     *,
@@ -599,10 +756,17 @@ def crawl_json_job_api(
     fetcher: Fetcher,
     priority_fn: Callable[[Posting], tuple],
     country_resolver: Optional[Callable[[str], str]] = None,
+    max_details: int = C.MAX_DETAIL_FETCHES_PER_SOURCE,
 ) -> tuple[list[Posting], int]:
     """Fetch and verify postings from a structured JSON job API."""
-    api_url = info["api_url"]
     kind = info["kind"]
+    if kind == "workday":
+        return _crawl_workday_api(
+            info, source=source, language_hint=language_hint, today=today,
+            fetcher=fetcher, priority_fn=priority_fn,
+            country_resolver=country_resolver, max_details=max_details,
+        )
+    api_url = info["api_url"]
     requests_made = 0
 
     raw_json = initial_text

@@ -80,16 +80,10 @@ b("BE", "DR(EA)2M", "https://drea2m.be",
 b("BE", "Studio D", "https://www.studiod.be",
   note="Leuven; sustainability strategy and policy for small organisations.",
   verified="yes")
-b("BE", "Prospect C&S", "https://www.prospectcs.be",
-  note="Brussels; independent consultancy, food and sustainability.",
-  verified="yes")
 b("BE", "Material Mastery", "https://www.materialmastery.be",
   note="Circular transition for product companies.", verified="no")
 b("BE", "Revalor", "https://www.revalor.be",
   note="Nivelles; sustainable IT and governance.", verified="yes")
-b("BE", "Adviesbureau Decock", "https://www.adviesbureaudecock.be",
-  note="Langemark; permits and environmental advice for companies and individuals.",
-  verified="yes")
 b("BE", "Associates Engineers", "https://www.associates.be",
   note="Zaventem; technical and environmental engineering, 51-200 staff.",
   verified="no")

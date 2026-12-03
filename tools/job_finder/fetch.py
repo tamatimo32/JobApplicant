@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import io
+import json
 import time
 import urllib.error
 import urllib.parse
@@ -109,7 +110,9 @@ class Fetcher:
         return self._robots[root].can_fetch(C.USER_AGENT, url)
 
     # ------------------------------------------------------------- fetch
-    def get(self, url: str) -> Response:
+    def get(self, url: str, accept: Optional[str] = None) -> Response:
+        """GET *url*. ``accept`` overrides the default Accept header (some
+        ATS JSON endpoints answer only to ``application/json``)."""
         refusal = auth.refusal(url)
         if refusal:
             self.stats["blocked"] += 1
@@ -144,7 +147,7 @@ class Fetcher:
 
         headers = {
             "User-Agent": C.USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+            "Accept": accept or "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
             "Accept-Language": "en,fr;q=0.8,nl;q=0.6",
             "Accept-Encoding": "gzip",
         }
@@ -191,6 +194,79 @@ class Fetcher:
             return Response(url=url, status=0, text="",
                             error=f"{type(e).__name__}: {e}")
 
+    def post(self, url: str, payload: dict) -> Response:
+        """POST a JSON body to a machine endpoint (career-board APIs).
+
+        The same politeness contract as GET: robots.txt, one request per
+        host per interval, and a 12 h disk cache keyed by URL *and* body so
+        pagination pages never shadow each other. The bot keeps its own
+        name in the User-Agent; ``Origin``/``Referer`` only say where the
+        request comes from, which is what these endpoints expect of any
+        client.
+        """
+        refusal = auth.refusal(url)
+        if refusal:
+            self.stats["blocked"] += 1
+            error = ("refused: tos_restricted domain" if refusal == "tos_restricted"
+                     else "refused: LinkedIn needs credentials "
+                          "(copy .env.example to .env)")
+            return Response(url=url, status=0, text="", error=error)
+
+        body = json.dumps(payload).encode("utf-8")
+        cache_key = f"POST {url} #{hashlib.sha256(body).hexdigest()[:16]}"
+        cached = self._read_cache(cache_key)
+        if cached:
+            self.stats["cache"] += 1
+            return Response(url=url, status=200, text=cached.text,
+                            content_type=cached.content_type, from_cache=True,
+                            fetched_at=cached.fetched_at)
+
+        if self.offline:
+            self.stats["offline_miss"] += 1
+            return Response(url=url, status=0, text="",
+                            error="offline: no cached copy")
+
+        if not self._allowed(url):
+            self.stats["blocked"] += 1
+            return Response(url=url, status=0, text="",
+                            error="robots.txt disallows")
+
+        parts = urllib.parse.urlsplit(url)
+        host = parts.netloc
+        wait = self.delay - (time.time() - self._last_hit.get(host, 0))
+        if wait > 0:
+            time.sleep(wait)
+
+        headers = {
+            "User-Agent": C.USER_AGENT,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Origin": f"{parts.scheme}://{parts.netloc}",
+            "Referer": f"{parts.scheme}://{parts.netloc}/",
+            "Accept-Encoding": "gzip",
+        }
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
+                raw = r.read()
+                self._last_hit[host] = time.time()
+                self.stats["network"] += 1
+                if r.headers.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
+                charset = r.headers.get_content_charset() or "utf-8"
+                text = raw.decode(charset, "replace")
+                ctype = r.headers.get("Content-Type", "")
+                self._write_cache(cache_key, text, ctype)
+                return Response(url=url, status=r.status, text=text,
+                                content_type=ctype, fetched_at=datetime.now())
+        except urllib.error.HTTPError as e:
+            self.stats["errors"] += 1
+            return Response(url=url, status=e.code, text="",
+                            error=f"HTTP {e.code}")
+        except Exception as e:                                  # noqa: BLE001
+            self.stats["errors"] += 1
+            return Response(url=url, status=0, text="",
+                            error=f"{type(e).__name__}: {e}")
 
     # ------------------------------------------------------------ link check
     def check(self, url: str) -> str:

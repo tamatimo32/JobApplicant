@@ -157,11 +157,11 @@ before.
 
 ### How the crawler finds the careers page
 
-Most registry rows have **no careers URL** — 783 of 833 define no listing
-path of their own, so the fetched URL is usually the site root (or a
-`listing_url` imported from `data/job_finder/listings.csv`).
-Fetching a root returns marketing copy, so the crawl would come back with
-nothing useful. The crawler therefore works in two steps:
+Most registry rows point at a **site root or careers hub**, not a vacancy
+list: the fetched URL is the row's `listing_url` (imported from
+`data/job_finder/listings.csv`) or, failing that, the site root, and both
+often return marketing copy rather than jobs. The crawler therefore works
+in two steps:
 
 1. fetch the row's URL (`listing_url` when present, otherwise the site root);
 2. if that page yields no vacancies, look for a careers link and fetch **that**
