@@ -53,6 +53,25 @@ updates. Alternatively, use a complete CSV directly, without rebuilding:
 python3 tools/jobfinder.py crawl --csv /path/to/new.csv --countries BE --limit 5
 ```
 
+## One-month posting-date filter
+
+Every generated report hides listings whose posting date is **older than one
+calendar month** at report generation (the cutoff date itself is included).
+For example, on 31 March the cutoff is the last day of February; on 3 December
+it is 3 November. The filter runs before the report limit and also applies to
+excluded listings and highlights. It uses the posting date, not the deadline
+or first-seen date. Listings without a usable posting date are retained and
+labelled `posting date unknown`: their age cannot be determined, so check them
+manually. Sources sometimes supply approximate or missing dates, and some
+feeds expose an update date instead. Previously saved dates may also have been
+extracted from unrelated page text; recrawl or verify dates on the source page.
+
+This is a report filter, not a destructive deletion: old postings remain in
+the database for history. Database-wide totals and crawl counts can therefore
+include older jobs. Regenerate the report to apply a fresh cutoff to stored
+jobs, even without running another crawl. The same rule applies to saved-page
+imports and demo snapshots, which can eventually yield an empty report.
+
 ## The shortest path
 
 ```bash

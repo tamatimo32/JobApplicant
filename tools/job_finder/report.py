@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import config as C
 from .model import Breakdown
+from .dates import one_month_ago
 from .store import Store
 
 BAND_TEXT = {name: text for name, _, text in C.BANDS}
@@ -40,16 +41,18 @@ def _band_counts(rows: list[dict]) -> dict[str, int]:
 def render(db_path: Path, out_path: Path, *, run_id: int | None = None,
            title: str = "Ranked opportunities",
            include_excluded: bool = False, top_n: int = C.TOP_N_FOR_HIGHLIGHTS,
-           limit: int = 400, hide_dead: bool = False) -> Path:
+           limit: int = 400, hide_dead: bool = False,
+           today: date | None = None) -> Path:
+    cutoff = one_month_ago(today)
     store = Store(db_path)
     try:
         rows = store.ranked(limit=limit, include_excluded=include_excluded,
-                            new_since_run=run_id)
+                            new_since_run=run_id, posted_on_or_after=cutoff)
         if hide_dead:
             # a dead link is a closed vacancy; keep it in the database, out of view
             rows = [r for r in rows if (r.get("link_status") or "") != "gone"]
         excluded_rows = store.ranked(limit=200, include_excluded=True,
-                                     new_since_run=run_id)
+                                     new_since_run=run_id, posted_on_or_after=cutoff)
         excluded_rows = [r for r in excluded_rows if r["excluded"]]
         stats = store.stats()
 
@@ -76,7 +79,7 @@ def render(db_path: Path, out_path: Path, *, run_id: int | None = None,
 
     body = [
         _demo_banner(demo, fictional, len(rows)),
-        _header(title, rows, stats, bands, run_id),
+        _header(title, rows, stats, bands, run_id, cutoff),
         _highlight_strip(highlights),
         _filters(rows, stats),
         '<main id="list" class="wrap">',
@@ -129,7 +132,7 @@ def _demo_banner(demo: bool, fictional: int, total: int) -> str:
 </div>'''
 
 
-def _header(title, rows, stats, bands, run_id) -> str:
+def _header(title, rows, stats, bands, run_id, cutoff) -> str:
     generated = datetime.now().strftime("%d %B %Y, %H:%M")
     new = sum(1 for r in rows if r.get("is_new"))
     chips = "".join(
@@ -143,12 +146,15 @@ def _header(title, rows, stats, bands, run_id) -> str:
     <p class="lede">{stats['scored']} postings scored out of 100 on skills,
     seniority, location, language, employer and freshness. {len(rows)} are
     shown here; the top block is what to read first, everything below can be
-    filtered.</p>
+    filtered. Postings dated before {cutoff.isoformat()} (one calendar month
+    before this report was generated) are hidden, including from excluded
+    results. Undated or unparseable postings remain visible with an unknown
+    date. Regenerate the report to refresh the cutoff.</p>
     <div class="chips">{chips}</div>
     <div class="statline">
-      <div><b>{stats['scored'] - stats['excluded']}</b><span>scored and kept</span></div>
+      <div><b>{stats['scored'] - stats['excluded']}</b><span>scored and kept in database</span></div>
       <div><b>{new}</b><span>new this run</span></div>
-      <div><b>{stats['excluded']}</b><span>excluded</span></div>
+      <div><b>{stats['excluded']}</b><span>excluded in database</span></div>
       <div><b>{stats['runs']}</b><span>runs recorded</span></div>
     </div>
   </div>
@@ -187,7 +193,7 @@ def _empty_state() -> str:
     return """
 <div class="empty-state">
   <h3>No recorded job postings</h3>
-  <p>There are currently no active postings in the database. Run
+  <p>No postings match the current report filters. Run
   <code>python3 tools/jobfinder.py crawl --countries BE,LU</code> to fetch and
   verify fresh job postings.</p>
 </div>"""
@@ -240,8 +246,7 @@ def _card(r: dict) -> str:
     meta = [esc(r.get("employer") or "employer unknown"), esc(r.get("country") or "?")]
     if r.get("location"):
         meta.append(esc(r["location"]))
-    if age:
-        meta.append(esc(age))
+    meta.append(esc(age or "posting date unknown"))
     if r.get("salary"):
         meta.append(esc(r["salary"]))
 

@@ -18,7 +18,7 @@ from datetime import date
 from typing import Optional
 
 from . import html as H
-from .dates import parse_date, parse_deadline
+from .dates import parse_date, parse_deadline, parse_posted_date
 from .model import fold
 
 # --------------------------------------------------------------------------- #
@@ -705,7 +705,7 @@ def evaluate_job_page(page: H.Page, *, base_url: str = "",
         employer=resolved_emp,
         location=resolved_loc,
         language=lang,
-        posted=parse_date(body[:2500], today),
+        posted=parse_posted_date(body[:2500], today),
         deadline=deadline,
         matched_categories=cats,
         matched_signals=signals,
