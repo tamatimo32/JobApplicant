@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import webbrowser
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 from job_finder import auth                             # noqa: E402
+from job_finder import contacts as contacts_cmd          # noqa: E402
 from job_finder import config as C                      # noqa: E402
 from job_finder import registry as reg                  # noqa: E402
 from job_finder.crawl import crawl                      # noqa: E402
@@ -424,6 +426,55 @@ def cmd_clear(args) -> int:
 # argument parsing
 # --------------------------------------------------------------------------- #
 
+def cmd_contact(args) -> int:
+    """Who to write to at the company behind one job posting."""
+    if not args.url and not args.from_file:
+        print("Give me the job link: jobfinder.py contact <url>", file=sys.stderr)
+        return 2
+    if args.url:
+        urls = [args.url]
+    else:
+        raw = Path(args.from_file).read_text(encoding="utf-8").splitlines()
+        urls = [ln.strip() for ln in raw if ln.strip()
+                and not ln.lstrip().startswith("#")]
+    if len(urls) > 1 and not args.out:
+        # Without an output path, several runs would interleave on stdout and
+        # be unreadable. Force one file per URL.
+        print("--from-file with several links needs --out <dir> to write one "
+              "CSV per job.", file=sys.stderr)
+        return 2
+
+    exit_code = 0
+    for url in urls:
+        out = None
+        if args.out:
+            target = Path(args.out)
+            if len(urls) > 1:
+                target.mkdir(parents=True, exist_ok=True)
+                slug = re.sub(r"[^a-z0-9]+", "-",
+                              url.rsplit("/", 1)[-1].lower())[:40].strip("-")
+                target = target / f"{slug or 'contacts'}.csv"
+            out = target
+        exit_code = contacts_cmd.run(
+            url,
+            api_key=args.api_key,
+            country=args.country,
+            company=args.company,
+            city=args.city,
+            titles=tuple(args.title) if args.title else None,
+            preview=args.preview,
+            limit=args.limit,
+            as_json=args.json,
+            dry_run=args.dry_run,
+            out=out,
+        )
+        if exit_code:
+            break
+        if len(urls) > 1:
+            time.sleep(1.0)
+    return exit_code
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="jobfinder",
@@ -522,6 +573,28 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--out", default=str(DEFAULT_REPORT),
                     help="update rendered report if present")
     cl.set_defaults(func=cmd_clear)
+
+    ct = sub.add_parser(
+        "contact",
+        help="who to reach out to at the company behind a job link")
+    ct.add_argument("url", nargs="?", help="the job posting URL")
+    ct.add_argument("--from-file", help="a file of URLs, one per line")
+    ct.add_argument("--api-key",
+                    help="RevenueBase key (default: $REVENUEBASE_API_KEY)")
+    ct.add_argument("--company", help="override the detected company name")
+    ct.add_argument("--country", help="override the detected country")
+    ct.add_argument("--city", help="override the detected city")
+    ct.add_argument("--title", action="append",
+                    help="job-title term to search for, repeatable")
+    ct.add_argument("--limit", type=int, default=25,
+                    help="how many people to show (default 25)")
+    ct.add_argument("--preview", action="store_true",
+                    help="spend credits to reveal real emails and LinkedIn URLs")
+    ct.add_argument("--json", action="store_true", help="machine-readable output")
+    ct.add_argument("--dry-run", action="store_true",
+                    help="show the filter that would be sent, then stop")
+    ct.add_argument("--out", help="write a CSV here (a directory if several URLs)")
+    ct.set_defaults(func=cmd_contact)
     return p
 
 

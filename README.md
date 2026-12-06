@@ -79,10 +79,37 @@ python3 tools/jobfinder.py report --run 1 --open
 python3 tools/jobfinder.py crawl --countries BE,LU     # the real thing
 python3 tools/jobfinder.py crawl --query energy --query internships
 python3 tools/jobfinder.py verify                      # are the links still alive?
+python3 tools/jobfinder.py contact <job-url>           # who to write to
 
 # LinkedIn is opt-in: cp .env.example .env and fill it in first, then
 python3 tools/jobfinder.py crawl --query linkedin-belgium-sustainability
 ```
+
+### Who to contact about a job
+
+Give `contact` one thing, the link to the posting. It reads the employer and the
+country out of the URL, asks RevenueBase who works there in recruiting or in the
+job's own field, and ranks them by how likely they are to reply. People with a
+verified email in RevenueBase come first, and LinkedIn URLs are shown.
+
+```bash
+export REVENUEBASE_API_KEY=...                       # never committed
+python3 tools/jobfinder.py contact https://careers.umicore.com/job/...
+python3 tools/jobfinder.py contact <url> --preview   # spend credits: real emails
+```
+
+Two rules the code enforces, because credits are money:
+
+* The default run is **free**. `count` and `view` cost nothing, and `view`
+  returns real names and titles with masked emails. That is enough to check the
+  list is the right kind of people.
+* Real email addresses and LinkedIn URLs come from `contact/preview`, which is
+  **paid**, so it only runs when you pass `--preview`.
+
+If the URL is a job board rather than the employer's own site, the employer
+cannot be read from it and the command stops instead of searching for the board's
+own staff. Pass `--company "Exact Name"`. `--dry-run` prints the filter without
+sending anything.
 
 ### Running it from PyCharm
 
@@ -246,6 +273,7 @@ data/
   experience_master.json           ALL experience, in English, over-complete
 tools/
   jobfinder.py                     job finder CLI   (registry CSV -> ranked HTML)
+                                   also: contact <job-url> -> people to reach out to
   serve_report.py                  live preview of the generated report
   job_finder/                      the finder package (docs/JOB_FINDER.md)
   render_cv.py                     CV renderer      (content JSON -> PDF)
