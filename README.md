@@ -88,9 +88,17 @@ python3 tools/jobfinder.py crawl --query linkedin-belgium-sustainability
 ### Who to contact about a job
 
 Give `contact` one thing, the link to the posting. It reads the employer and the
-country out of the URL, asks RevenueBase who works there in recruiting or in the
-job's own field, and ranks them by how likely they are to reply. People with a
-verified email in RevenueBase come first, and LinkedIn URLs are shown.
+country out of the URL and asks RevenueBase who works there. The list comes back
+in three sections, in this order:
+
+1. **HR, first line** — the recruiter who owns the requisition and reads the
+   applications. Nobody outranks them, however senior.
+2. **HR leadership** — runs the process, does not read the inbox.
+3. **The team you would join** — the manager whose team has the vacancy, then
+   the people who would be your colleagues.
+
+Anyone with a verified email in RevenueBase ranks above someone without, inside
+its section, and LinkedIn URLs are shown.
 
 ```bash
 export REVENUEBASE_API_KEY=...                       # never committed

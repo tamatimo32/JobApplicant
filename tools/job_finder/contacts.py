@@ -32,7 +32,7 @@ from . import auth
 from .jobpage import JobPage, parse_job_url
 from .revenuebase import (
     MissingKey, Person, RevenueBaseClient, RevenueBaseError,
-    cond, group, person_from_row, rank_people,
+    cond, group, person_from_row, rank_people, tier_for,
 )
 
 # Titles to look for, per country, in the language the company will post in.
@@ -194,7 +194,8 @@ def run(url: str, api_key: str = "", country: str = "", company: str = "",
         print(f"contact search failed: {exc}", file=sys.stderr)
         return 1
 
-    people = rank_people(person_from_row(r) for r in rows)
+    people = rank_people([person_from_row(r) for r in rows],
+                         job_title=page.job_title)
     _print_table(people, preview=preview)
 
     if not preview:
@@ -208,20 +209,41 @@ def run(url: str, api_key: str = "", country: str = "", company: str = "",
     return 0
 
 
+SECTION_TITLES = {
+    "recruiter": "HR, first line: the people who read applications",
+    "HR leadership": "HR leadership: owns the process, not the inbox",
+    "hiring team": "The team you would join",
+    "elsewhere": "Others with a matching title",
+}
+
+
 def _print_table(people: list[Person], preview: bool) -> None:
+    """One section per band, in the order the user asked to see them."""
     print()
     header = f"{'#':>2}  {'rank':>4}  {'name':<24} {'title':<42} {'contact':<30}"
-    print(header)
-    print("-" * len(header))
-    for i, p in enumerate(people, 1):
+    current = None
+    shown = 0
+    for p in people:
+        band, label = tier_for(p)
+        if label != current:
+            current = label
+            title = SECTION_TITLES.get(label, label)
+            print()
+            print(title)
+            print("-" * max(len(title), 40))
+            print(header)
+            print("-" * len(header))
+        shown += 1
         contact = p.email or ("linkedin" if p.linkedin else
                               ("email on file" if p.has_email else "-"))
-        print(f"{i:>2}  {p.rank:>4}  {p.name[:24]:<24} {p.title[:42]:<42} "
+        print(f"{shown:>2}  {p.rank:>4}  {p.name[:24]:<24} {p.title[:42]:<42} "
               f"{contact[:30]:<30}")
         if p.linkedin and preview:
             print(f"{'':>34}{p.linkedin}")
         if p.why:
             print(f"{'':>34}{', '.join(p.why)}")
+    if not people:
+        print("No people matched.")
 
 
 def _write_csv(people: list[Person], path: Path) -> None:
