@@ -98,7 +98,10 @@ def load_env_file(path: Path | str = ENV_FILE) -> dict[str, str]:
 def _file_env() -> dict[str, str]:
     global _ENV_CACHE
     if _ENV_CACHE is None:
-        _ENV_CACHE = load_env_file()
+        # Read ENV_FILE at call time, not as a bound default: tests point the
+        # module at a temporary .env, and a default argument would ignore that
+        # and silently fall back to the developer's real file.
+        _ENV_CACHE = load_env_file(ENV_FILE)
     return _ENV_CACHE
 
 

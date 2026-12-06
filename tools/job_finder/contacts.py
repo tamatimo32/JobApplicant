@@ -24,11 +24,11 @@ it costs anything.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Optional
 
+from . import auth
 from .jobpage import JobPage, parse_job_url
 from .revenuebase import (
     MissingKey, Person, RevenueBaseClient, RevenueBaseError,
@@ -126,7 +126,9 @@ def run(url: str, api_key: str = "", country: str = "", company: str = "",
         return 0
 
     if client is None:
-        key = api_key or os.environ.get("REVENUEBASE_API_KEY", "")
+        # auth.env() reads the process environment first, then the git-ignored
+        # .env file, so a key kept in .env works without export.
+        key = api_key or auth.env("REVENUEBASE_API_KEY")
         client = RevenueBaseClient(api_key=key)
 
     resolved_name = employer
@@ -148,9 +150,12 @@ def run(url: str, api_key: str = "", country: str = "", company: str = "",
                 if name:
                     say(f"         also considered: {name}")
     except MissingKey:
-        print("No RevenueBase API key. Set REVENUEBASE_API_KEY, or pass "
-              "--api-key (or run with --dry-run to see the request only).",
-              file=sys.stderr)
+        print("No RevenueBase API key found.\n"
+              f"  looked in: the REVENUEBASE_API_KEY environment variable, "
+              f"and {auth.ENV_FILE}\n"
+              "  fix: add REVENUEBASE_API_KEY=... to .env, or pass --api-key\n"
+              "  inspect: --dry-run prints the request without needing a key",
+              file=sys.stderr, flush=True)
         return 1
     except RevenueBaseError as exc:
         say(f"resolver failed ({exc.status}), continuing with '{employer}'")
@@ -166,7 +171,8 @@ def run(url: str, api_key: str = "", country: str = "", company: str = "",
     try:
         counts = client.count(filters)
     except MissingKey:
-        print("No RevenueBase API key. Set REVENUEBASE_API_KEY.", file=sys.stderr)
+        print("No RevenueBase API key found. Add REVENUEBASE_API_KEY=... "
+              f"to {auth.ENV_FILE}, or pass --api-key.", file=sys.stderr, flush=True)
         return 1
     except RevenueBaseError as exc:
         print(f"count failed: {exc}", file=sys.stderr)

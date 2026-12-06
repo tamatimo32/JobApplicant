@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
-from job_finder import contacts                                  # noqa: E402
+from job_finder import auth, contacts                            # noqa: E402
 from job_finder.jobpage import (                                 # noqa: E402
     normalise_company, parse_job_url,
 )
@@ -25,6 +25,17 @@ from job_finder.revenuebase import (                             # noqa: E402
     MissingKey, RevenueBaseClient, RevenueBaseError, cond, group,
     person_from_row, rank_people,
 )
+
+
+from contextlib import contextmanager                          # noqa: E402
+
+
+@contextmanager
+def tempfile_dir_without_env():
+    """A directory with no .env in it, for the missing-key test."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        yield Path(tmp) / ".env"
 
 
 def stub(routes: dict):
@@ -275,6 +286,102 @@ class ContactCommandTest(unittest.TestCase):
             text = out.read_text(encoding="utf-8")
         self.assertIn("name,title,level", text)
         self.assertIn("Sofie Peeters", text)
+
+
+class EnvFileTest(unittest.TestCase):
+    """A key pasted into .env must work without being exported.
+
+    This is how the feature was first used, and it failed: the code read
+    os.environ directly while the rest of the repo reads .env through
+    auth.env(). The bug is invisible on a machine where the variable happens
+    to be exported, which is exactly why it needs a test.
+    """
+
+    def setUp(self):
+        import os
+        self._saved_os = os.environ.pop("REVENUEBASE_API_KEY", None)
+        auth.reset()
+
+    def tearDown(self):
+        import os
+        if self._saved_os is not None:
+            os.environ["REVENUEBASE_API_KEY"] = self._saved_os
+        auth.reset()
+
+    def test_env_file_is_read_when_the_variable_is_not_exported(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text(
+                "REVENUEBASE_API_KEY=rb_from_file\n", encoding="utf-8")
+            auth.reset()
+            auth._ENV_CACHE = None
+            auth.ENV_FILE = env_path
+            try:
+                self.assertEqual(auth.env("REVENUEBASE_API_KEY"), "rb_from_file")
+            finally:
+                auth.ENV_FILE = auth.ENV_FILE
+
+    def test_real_environment_wins_over_the_file(self):
+        """CI and shells must be able to override without editing .env."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text("REVENUEBASE_API_KEY=from_file\n",
+                                encoding="utf-8")
+            auth._ENV_CACHE = None
+            auth.ENV_FILE = env_path
+            import os
+            os.environ["REVENUEBASE_API_KEY"] = "from_shell"
+            try:
+                self.assertEqual(auth.env("REVENUEBASE_API_KEY"), "from_shell")
+            finally:
+                os.environ.pop("REVENUEBASE_API_KEY", None)
+
+    def test_the_key_reaches_the_x_key_header(self):
+        """End to end: .env -> run() -> header, with no client injected."""
+        from job_finder import revenuebase
+        sent = []
+
+        def fake(url, headers, body, timeout):
+            sent.append(headers.get("X-Key"))
+            if url.endswith("/organization/resolve"):
+                return 200, '{"companies": []}'
+            if url.endswith("/contact/count"):
+                return 200, '{"total": 1, "withEmail": 1}'
+            return 200, '{"rows": []}'
+
+        original = revenuebase._transport_urllib
+        revenuebase._transport_urllib = fake
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text("REVENUEBASE_API_KEY=rb_e2e\n", encoding="utf-8")
+            auth._ENV_CACHE = None
+            auth.ENV_FILE = env_path
+            try:
+                code = contacts.run(
+                    "https://careers.umicore.com/job/x/ESG-Operations-Specialist")
+            finally:
+                revenuebase._transport_urllib = original
+        self.assertEqual(code, 0)
+        self.assertTrue(sent)
+        self.assertEqual(set(sent), {"rb_e2e"})
+
+    def test_missing_key_message_names_the_file_it_looked_in(self):
+        """The failure has to say where it looked, or the user cannot fix it."""
+        import io
+        import contextlib
+        from job_finder import revenuebase
+        auth._ENV_CACHE = None
+        with tempfile_dir_without_env() as missing:
+            auth.ENV_FILE = missing
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                contacts.run(
+                    "https://careers.umicore.com/job/x/ESG-Operations-Specialist")
+        self.assertIn("REVENUEBASE_API_KEY", err.getvalue())
+        self.assertIn(".env", err.getvalue())
 
 
 class TitleTermsTest(unittest.TestCase):
