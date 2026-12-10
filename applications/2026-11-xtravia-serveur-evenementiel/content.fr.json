@@ -1,0 +1,155 @@
+{
+  "_source": {
+    "job": "Xtravia — serveur événementiel (candidature spontanée)",
+    "url": "https://xtravia.be/contact-crew/",
+    "language": "fr",
+    "date": "2026-11-10",
+    "sources": [
+      "Brief direct de l'utilisateur, 10/11/2026",
+      "Aucun fichier de description de poste : candidature spontanée"
+    ],
+    "verification_status": "FAITS FOURNIS PAR L'UTILISATEUR, NON VÉRIFIÉS"
+  },
+  "name": "Thomas Chacra",
+  "subtitle": "Serveur événementiel — candidature spontanée",
+  "title": "Serveur événementiel | Service en salle, banquets et réceptions",
+  "summary": "Serveur événementiel à Bruxelles et à Louvain, habitué au service à l'assiette comme au portage de trois assiettes sur un plateau. J'ai travaillé sur des événements, dans un café-concert et en conciergerie locative. Je cherche à rejoindre les équipes de Xtravia pour des missions régulières.",
+  "contact": [
+    {
+      "icon": "pin",
+      "text": "1000 Bruxelles, Belgique",
+      "x": 59.78
+    },
+    {
+      "icon": "phone",
+      "text": "+32 485315276",
+      "x": 173.58
+    },
+    {
+      "icon": "mail",
+      "text": "thomaschacra@gmail.com",
+      "x": 258.35,
+      "link": true
+    },
+    {
+      "icon": "car",
+      "text": "Permis B",
+      "x": 385.15
+    },
+    {
+      "icon": "linkedin",
+      "text": "www.linkedin.com/in/thomas-chacra/",
+      "x": 449.95,
+      "link": true,
+      "size": 7.0
+    }
+  ],
+  "experience_heading": "EXPÉRIENCE EN SALLE ET EN ÉVÉNEMENTIEL",
+  "experience": [
+    {
+      "title": "Serveur événementiel",
+      "employer": "RLM Services",
+      "dates": "2021 – Aujourd'hui",
+      "context": "Service en salle et en réception pour des événements d'entreprise",
+      "bullets": [
+        "Assure le service à l'assiette, le portage de trois assiettes sur un plateau et le dressage des tables sur des événements de tailles variées.",
+        "Travaille en équipe avec les chefs de rang et la cuisine, y compris en service simultané pour plusieurs centaines de convives.",
+        "Gère les transitions entre les plats, le débarrassage et la remise en état des salles dans les délais imposés par le client."
+      ]
+    },
+    {
+      "title": "Manager Airbnb et concierge",
+      "employer": "Indépendant",
+      "dates": "2022 – 2023",
+      "context": "Gestion locative de courte durée à Bruxelles",
+      "bullets": [
+        "Assure l'accueil des voyageurs, les remises de clés et les départs, y compris en horaires décalés et le week-end.",
+        "Gère la rotation des logements entre deux séjours : nettoyage, réassort, linge et contrôle de l'état des lieux.",
+        "Reste le point de contact des voyageurs pendant le séjour et règle les imprévus sur place."
+      ]
+    },
+    {
+      "title": "Serveur événementiel",
+      "employer": "Kuytock Café",
+      "dates": "2019 – 2020",
+      "context": "Café-concert et salle d'événements à Louvain",
+      "bullets": [
+        "Assure le service en salle et au bar pendant les concerts et les événements privés.",
+        "Prépare la salle avant l'ouverture, sert en continu pendant les soirées et remet le lieu en état après la fermeture.",
+        "Gère les commandes et les encaissements, en français comme en néerlandais et en anglais."
+      ]
+    },
+    {
+      "title": "Job étudiant",
+      "employer": "Kaspard AI · Vertiberry · Deplasse et Associés",
+      "dates": "2021 – 2024",
+      "context": "Petits boulots menés en parallèle des études à l'ULB",
+      "bullets": [
+        "Assistant contrôle qualité chez Kaspard AI : vérification de détections automatiques et signalement des erreurs, en anglais.",
+        "Assistant botaniste chez Vertiberry : entretien des plants, relevés et travail en serre, en horaires matinaux.",
+        "Appui administratif chez Deplasse et Associés : encodage, classement et préparation de dossiers."
+      ]
+    }
+  ],
+  "sidebar": [
+    {
+      "heading": "Service",
+      "type": "bullets",
+      "items": [
+        "Service à l'assiette",
+        "Portage de trois assiettes",
+        "Dressage et débarrassage",
+        "Service au bar",
+        "Encaissement",
+        "Remise en état des salles"
+      ]
+    },
+    {
+      "heading": "Langues",
+      "type": "languages",
+      "items": [
+        [
+          "Français",
+          "Bilingue"
+        ],
+        [
+          "Anglais",
+          "Bilingue"
+        ],
+        [
+          "Néerlandais",
+          "Courant"
+        ]
+      ]
+    },
+    {
+      "heading": "Soft skills",
+      "type": "bullets",
+      "items": [
+        "Calme en service soutenu",
+        "Sens de l'accueil",
+        "Ponctualité",
+        "Esprit d'équipe",
+        "Polyvalence"
+      ]
+    },
+    {
+      "heading": "Formation",
+      "type": "education",
+      "items": [
+        {
+          "lines": [
+            "M.Sc. Bioingénieur en environnement",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        },
+        {
+          "lines": [
+            "B.Sc. Sciences de l'ingénieur",
+            "Université libre de Bruxelles (ULB)"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -195,30 +195,138 @@ class RevenueBaseClient:
 # turning people rows into ranked Person objects
 # --------------------------------------------------------------------------- #
 
-# Titles that mean "this person decides who gets hired". A referral to any of
-# these is worth more than a cold application, which is the point of the tool.
-RECRUITER_HINTS = (
-    "recruit", "talent acquisition", "talent partner", "sourcing",
-    "resourcing", "hr business partner", "people partner", "head of people",
-    "hr manager", "human resources",
+# --------------------------------------------------------------------------- #
+# who to write to, in the order the user asked for it
+# --------------------------------------------------------------------------- #
+#
+# Tier 1 — HR, first line. The person who owns the requisition: a recruiter or
+# talent-acquisition partner reads the inbox, decides who gets a call, and is
+# the one a candidate can legitimately write to. Everything else is below them
+# no matter how senior, because a reply from the hiring team is the outcome.
+#
+# Tier 2 — the team being hired into. The sustainability/environment/ESG people
+# who would be the candidate's colleagues, or the manager whose team has the
+# vacancy. Worth a note when the recruiter is silent or does not exist.
+#
+# Everyone else is kept at the bottom rather than hidden: an unfiltered search
+# can catch a relevant title the hints did not anticipate, and silently dropping
+# it would hide the one useful row.
+
+HR_FIRST_LINE = (
+    # the requisition owners
+    "recruiter", "recruiting", "recruitment", "talent acquisition",
+    "talent partner", "talent scout", "sourcer", "sourcing", "resourcing",
+    "headhunter", "staffing",
+    # generalists who screen the first call
+    "hr business partner", "human resources", "people partner",
+    "people team", "hr generalist", "hr coordinator", "hr advisor",
+    "hr officer", "hr administrator", "hr assistant",
+    # French / Dutch: Belgian and Luxembourgish postings use these titles
+    "chargé de recrutement", "charge de recrutement", "recrutement",
+    "chargé de sélection", "gestionnaire rh", "responsable rh",
+    "chargé de ressources humaines", "talent & culture", "recruteur",
+    "recruiter nl", "werving", "selectie", "personeelszaken", "hr adviseur",
+    "hr-adviseur", "recruitment consultant",
+    # the function lead, still HR
+    "head of hr", "head of people", "hr director", "hr manager",
+    "talent manager", "talent lead", "people operations",
+    # the top of the function still belongs to HR, not to "elsewhere"
+    "chro", "chief people", "chief human resources", "chief human",
+    "people director", "hr vice president",
 )
-# The hiring manager for an environment/sustainability role usually sits here.
-MANAGER_HINTS = (
-    "sustainability", "environment", "environmental", "esg", "csr", "rse",
-    "hse", "qhse", "sheq", "carbon", "climate", "energy", "decarbon",
-    "quality", "compliance", "operations",
+
+# Titles that are HR but sit above the first line: they own policy, not the
+# vacancy. Still tier 1, ranked below the people who actually read applications.
+HR_LEADERSHIP = (
+    "chief people", "chief human", "chro", "vp of hr", "vp hr",
+    "vp people", "director of hr", "hr director", "head of hr",
+    "head of people", "hr manager", "talent director",
 )
+
+# The team the vacancy is in. Matched against the title, so it covers both the
+# hiring manager ("Sustainability Manager") and peers ("Environmental Analyst").
+TEAM_HINTS = (
+    "sustainability", "sustainable", "environment", "environmental",
+    "esg", "csr", "rse", "duurzaamheid", "durabil", "nachhaltig",
+    "hse", "ehs", "qhse", "sheq", "hsseq",
+    "carbon", "climate", "climat", "energy", "energie", "decarbon",
+    "biodiversity", "biodiversit", "circular", "waste", "water",
+    "quality", "qualité", "compliance", "conformité",
+    "operations", "exploitation", "production", "engineering",
+    "ingénieur", "consultant", "analyst", "analyste",
+)
+
 _EXEC = ("chief", "ceo", "cfo", "coo", "cto", "president", "founder",
-         "managing director", "board")
+         "managing director", "board", "owner")
+
+# A "Head of Talent Acquisition" is HR leadership, not a first-line recruiter,
+# and a "Chief People Officer" is not the person who reads the inbox.
+_HR_ABOVE_FIRST_LINE = ("chief", "vp ", "vice president", "director",
+                        "head of", "chro")
 
 LEVEL_WEIGHT = {
     "director": 18, "vp": 14, "head": 20, "manager": 22, "senior": 12,
-    # The API returns "Head" for heads of department; unmapped it fell through
-    # to the 8-point default and outranked by an entry-level recruiter.
     "head of department": 12, "lead": 18, "principal": 12,
     "entry": 4, "junior": 4, "intern": 0, "c-suite": 8, "owner": 10,
     "mid": 12, "": 10,
 }
+
+# Seniority of the person being hired, read off the job title. Used to prefer
+# the recruiter or manager who actually covers that level: a graduate role is
+# usually owned by a campus/early-careers recruiter, not a VP.
+# Words that make the *vacancy* a senior one. "Manager" is deliberately absent:
+# French titles say "Chargé(e) de mission" for a junior, and "ESG Manager" is a
+# normal mid-level job. Seniority words only.
+_SENIOR_ROLE = ("head of", "director", "chief", "vp ", "vice president",
+                "senior", "principal", "lead ")
+
+
+def hired_level(job_title: str) -> str:
+    """'junior' | 'mid' | 'senior', from the job title being applied for."""
+    low = (job_title or "").lower()
+    if any(w in low for w in ("intern", "stagiaire", "trainee", "graduate",
+                              "junior", "assistant", "stagiair")):
+        return "junior"
+    if any(w in low for w in _SENIOR_ROLE):
+        return "senior"
+    return "mid"
+
+
+def is_hr(title: str, function: str = "") -> bool:
+    blob = f"{title} {function}".lower()
+    return any(h in blob for h in HR_FIRST_LINE)
+
+
+def is_first_line_hr(title: str, function: str = "") -> bool:
+    """An HR person who reads applications, as opposed to one who sets policy."""
+    blob = f"{title} {function}".lower()
+    if not any(h in blob for h in HR_FIRST_LINE):
+        return False
+    return not any(w in blob for w in _HR_ABOVE_FIRST_LINE)
+
+
+def in_target_team(title: str, function: str = "") -> bool:
+    blob = f"{title} {function}".lower()
+    return any(h in blob for h in TEAM_HINTS)
+
+
+# Two separate bands, far enough apart that tier 1 can never be overtaken by a
+# very senior tier-2 person. Within a tier the finer scoring still applies.
+TIER_HR_FIRST_LINE = 1000
+TIER_HR_LEADERSHIP = 900
+TIER_TEAM = 500
+TIER_OTHER = 0
+
+
+def tier_for(p: "Person") -> tuple[int, str]:
+    """(band, label) for one person. Bands are what the user asked to see."""
+    if is_first_line_hr(p.title, p.function):
+        return TIER_HR_FIRST_LINE, "recruiter"
+    if is_hr(p.title, p.function):
+        return TIER_HR_LEADERSHIP, "HR leadership"
+    if in_target_team(p.title, p.function):
+        return TIER_TEAM, "hiring team"
+    return TIER_OTHER, "elsewhere"
 
 
 def _field(row: dict, name: str, *alts: str) -> str:
@@ -257,49 +365,90 @@ def person_from_row(row: dict) -> Person:
     )
 
 
-def rank_people(people: Iterable[Person], max_rank: int = 100) -> list[Person]:
-    """Order by who is most likely to answer, and say why.
+def rank_people(people: Iterable[Person], max_rank: int = 100,
+                job_title: str = "") -> list[Person]:
+    """Order the shortlist the way the user asked for it.
 
-    The scoring is deliberately legible: the printed "why" has to explain the
-    position, or the user cannot trust the order enough to use it.
+    Two bands, in this order:
+
+    1. **HR, first line.** The recruiter who owns the requisition. A reply from
+       them is the whole point of the exercise, so nobody outranks them.
+    2. **The team being hired into.** The manager whose team has the vacancy,
+       then the peers the candidate would work beside.
+
+    Everyone else stays at the bottom, kept rather than hidden.
+
+    ``job_title`` is the posting's title; it decides which recruiter is a
+    plausible owner (a graduate role is not owned by a VP of talent).
     """
+    level_wanted = hired_level(job_title)
     out: list[Person] = []
     for p in people:
-        blob = f"{p.title} {p.function}".lower()
+        band, label = tier_for(p)
         score = 0
         why: list[str] = []
 
-        if any(h in blob for h in RECRUITER_HINTS):
-            score += 26
-            why.append("recruiter")
-        if any(h in blob for h in MANAGER_HINTS):
-            score += 20
-            why.append("hiring area")
-        if any(h in blob for h in _EXEC):
-            score -= 10
-            why.append("too senior to reply to a cold application")
+        # -- within HR: first line beats leadership ------------------------ #
+        if band == TIER_HR_FIRST_LINE:
+            if level_wanted == "junior" and any(
+                    w in f"{p.title} {p.function}".lower()
+                    for w in ("campus", "graduate", "early career", "junior",
+                              "stage", "intern")):
+                # Big enough to beat a more senior recruiter's LEVEL_WEIGHT:
+                # for a graduate vacancy the campus recruiter is the owner.
+                score += 45
+                why.append("recruits at your level")
+            elif level_wanted == "senior" and any(
+                    w in f"{p.title} {p.function}".lower()
+                    for w in ("executive", "senior", "lead", "principal")):
+                score += 30
+                why.append("recruits at your level")
+        elif band == TIER_HR_LEADERSHIP:
+            why.append("HR, but sets policy rather than reading applications")
+
+        # -- within the hiring team: the manager first --------------------- #
+        if band == TIER_TEAM:
+            if p.level in ("manager", "head", "head of department", "lead",
+                           "director"):
+                score += 40
+                why.append("manages the team you would join")
+            else:
+                score += 10
+                why.append("works in the team you would join")
+
+        if any(h in f"{p.title}".lower() for h in _EXEC):
+            score -= 15
+            why.append("too senior to answer a cold note")
+
+        if level_wanted == "junior" and p.level in ("c-suite", "director"):
+            score -= 20
 
         score += LEVEL_WEIGHT.get(p.level, 8)
-        if p.level in ("manager", "head", "head of department", "lead"):
-            why.append("manages the team you would join")
 
+        # -- reachability: the user's stated preference --------------------- #
         if p.has_email:
-            score += 22
+            score += 25
             why.append("verified email on file")
         if p.linkedin:
-            score += 14
+            score += 15
             why.append("LinkedIn profile")
         elif not p.has_email:
-            score -= 12
+            score -= 20
             why.append("no reachable contact")
         if p.has_mobile:
             why.append("mobile on file")
 
-        p.rank = max(0, min(max_rank, score))
-        p.why = why
+        # The rank is shown next to the row, so it has to descend inside a band
+        # rather than saturating at the cap: 100 for the first recruiter, then
+        # less for the one with no email on file.
+        ceiling = {TIER_HR_FIRST_LINE: 100, TIER_HR_LEADERSHIP: 80,
+                   TIER_TEAM: 65, TIER_OTHER: 25}.get(band, 25)
+        floor = ceiling - 15
+        p.rank = max(0, min(ceiling, max(floor, floor + max(0, score) // 4)))
+        p.why = [label] + why
         out.append(p)
 
-    # Sort by rank, then put people who are actually contactable first.
-    out.sort(key=lambda x: (x.rank, bool(x.linkedin), bool(x.has_email)),
+    out.sort(key=lambda x: (tier_for(x)[0], x.rank,
+                            bool(x.has_email), bool(x.linkedin)),
              reverse=True)
     return out

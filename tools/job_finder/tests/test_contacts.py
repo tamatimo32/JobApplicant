@@ -23,7 +23,7 @@ from job_finder.jobpage import (                                 # noqa: E402
 )
 from job_finder.revenuebase import (                             # noqa: E402
     MissingKey, RevenueBaseClient, RevenueBaseError, cond, group,
-    person_from_row, rank_people,
+    hired_level, is_first_line_hr, person_from_row, rank_people, tier_for,
 )
 
 
@@ -171,46 +171,98 @@ class ClientTest(unittest.TestCase):
 
 
 class RankingTest(unittest.TestCase):
-    def test_recruiter_outranks_a_non_hiring_title(self):
+    """The order is the deliverable: HR first line, then the hiring team."""
+
+    @staticmethod
+    def row(name, title, level="Manager", email=True, linkedin=True):
+        return person_from_row({
+            "FULL_NAME_PER": name, "JOB_TITLE_PER": title,
+            "JOB_LEVEL_PER": level, "hasEmail": email,
+            "LINKEDIN_URL_PER": "https://linkedin.com/in/x" if linkedin else "",
+        })
+
+    def test_recruiter_outranks_the_hiring_manager(self):
+        """The user asked for HR first, even though the manager is closer."""
         people = rank_people([
-            person_from_row({"FULL_NAME_PER": "A", "JOB_TITLE_PER": "Facilities Coordinator",
-                             "JOB_LEVEL_PER": "Manager", "hasEmail": True}),
-            person_from_row({"FULL_NAME_PER": "B", "JOB_TITLE_PER": "Talent Acquisition Partner",
-                             "JOB_LEVEL_PER": "Manager", "hasEmail": True}),
+            self.row("Manager", "Sustainability Manager"),
+            self.row("Recruiter", "Talent Acquisition Partner"),
         ])
-        self.assertEqual(people[0].name, "B")
+        self.assertEqual(people[0].name, "Recruiter")
+
+    def test_recruiter_outranks_a_very_senior_engineer(self):
+        """No amount of seniority inside the team overtakes tier 1."""
+        people = rank_people([
+            self.row("CTO", "Chief Technology Officer", "c-suite"),
+            self.row("Rec", "Recruiter", "mid"),
+        ])
+        self.assertEqual(people[0].name, "Rec")
+
+    def test_first_line_recruiter_outranks_hr_leadership(self):
+        people = rank_people([
+            self.row("Head", "Head of Talent Acquisition", "Director"),
+            self.row("Rec", "Recruiter", "mid"),
+        ])
+        self.assertEqual(people[0].name, "Rec")
+
+    def test_hiring_team_outranks_unrelated_staff(self):
+        people = rank_people([
+            self.row("Facilities", "Facilities Coordinator"),
+            self.row("Env", "Environmental Analyst", "Senior"),
+        ])
+        self.assertEqual(people[0].name, "Env")
+
+    def test_sections_come_out_in_the_requested_order(self):
+        people = rank_people([
+            self.row("Facilities", "Facilities Coordinator"),
+            self.row("Env", "Environmental Analyst", "Senior"),
+            self.row("Head", "Head of People", "Director"),
+            self.row("Rec", "Recruiter", "mid"),
+        ])
+        labels = [tier_for(p)[1] for p in people]
+        self.assertEqual(labels, ["recruiter", "HR leadership", "hiring team",
+                                  "elsewhere"])
 
     def test_reachable_person_outranks_an_identical_unreachable_one(self):
         people = rank_people([
-            person_from_row({"FULL_NAME_PER": "NoContact",
-                             "JOB_TITLE_PER": "Sustainability Manager",
-                             "JOB_LEVEL_PER": "Manager", "hasEmail": False}),
-            person_from_row({"FULL_NAME_PER": "HasContact",
-                             "JOB_TITLE_PER": "Sustainability Manager",
-                             "JOB_LEVEL_PER": "Manager", "hasEmail": True,
-                             "LINKEDIN_URL_PER": "https://linkedin.com/in/x"}),
+            self.row("NoContact", "Recruiter", email=False, linkedin=False),
+            self.row("HasContact", "Recruiter"),
         ])
         self.assertEqual(people[0].name, "HasContact")
 
-    def test_executives_are_penalised(self):
-        people = rank_people([
-            person_from_row({"FULL_NAME_PER": "CEO", "JOB_TITLE_PER": "Chief Executive Officer",
-                             "JOB_LEVEL_PER": "c-suite", "hasEmail": True}),
-            person_from_row({"FULL_NAME_PER": "Mgr", "JOB_TITLE_PER": "ESG Manager",
-                             "JOB_LEVEL_PER": "Manager", "hasEmail": True}),
-        ])
-        self.assertEqual(people[0].name, "Mgr")
+    def test_hr_detection_covers_both_languages(self):
+        self.assertTrue(is_first_line_hr("Chargé de recrutement"))
+        self.assertTrue(is_first_line_hr("Talent Acquisition Partner"))
+        self.assertFalse(is_first_line_hr("Sustainability Manager"))
 
-    def test_rank_is_bounded_and_always_explained(self):
+    def test_hr_leadership_is_not_first_line(self):
+        for title in ("Head of Talent Acquisition", "CHRO",
+                      "Chief People Officer", "HR Director"):
+            self.assertFalse(is_first_line_hr(title), title)
+            self.assertNotEqual(tier_for(self.row("x", title))[0], 0, title)
+
+    def test_junior_role_prefers_the_campus_recruiter(self):
         people = rank_people([
-            person_from_row({"FULL_NAME_PER": "X",
-                             "JOB_TITLE_PER": "Global Head of Talent Acquisition and Sustainability",
-                             "JOB_LEVEL_PER": "Head", "hasEmail": True,
-                             "LINKEDIN_URL_PER": "https://linkedin.com/in/x",
-                             "hasMobile": True}),
+            self.row("Senior", "Senior Talent Acquisition Partner", "Senior"),
+            self.row("Campus", "Campus Recruiter", "Manager"),
+        ], job_title="Junior Sustainability Analyst")
+        self.assertEqual(people[0].name, "Campus")
+
+    def test_hired_level_reads_the_job_title(self):
+        self.assertEqual(hired_level("Junior Sustainability Analyst"), "junior")
+        self.assertEqual(hired_level("Intern - Environment"), "junior")
+        self.assertEqual(hired_level("Senior ESG Manager"), "senior")
+        self.assertEqual(hired_level("ESG Manager"), "mid")
+
+    def test_rank_stays_in_the_band_of_its_section(self):
+        people = rank_people([
+            self.row("Facilities", "Facilities Coordinator"),
+            self.row("Rec", "Recruiter"),
         ])
-        self.assertGreaterEqual(people[0].rank, 0)
-        self.assertLessEqual(people[0].rank, 100)
+        by_name = {p.name: p.rank for p in people}
+        self.assertGreater(by_name["Rec"], by_name["Facilities"])
+
+    def test_every_row_explains_itself(self):
+        people = rank_people([self.row("X", "Sustainability Manager")])
         self.assertTrue(people[0].why)
 
 
