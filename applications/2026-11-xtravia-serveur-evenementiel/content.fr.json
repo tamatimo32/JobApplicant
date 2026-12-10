@@ -7,6 +7,7 @@
     "sources": [
       "Brief direct de l'utilisateur, 10/11/2026",
       "Brief direct de l'utilisateur, 10/12/2026 : version serveur, expériences professionnelles retirées, embellissements ajoutés",
+      "Corrections de l'utilisateur sur sa copie locale, 10/12/2026 : dates RLM, employeur Airbnb, langues",
       "Aucun fichier de description de poste : candidature spontanée"
     ],
     "verification_status": "FAITS FOURNIS PAR L'UTILISATEUR, NON VÉRIFIÉS"
@@ -14,7 +15,7 @@
   "name": "Thomas Chacra",
   "subtitle": "Serveur événementiel — candidature Xtravia",
   "title": "Serveur événementiel | HORECA, service en salle et réceptions",
-  "summary": "**Serveur événementiel** à Bruxelles et à Louvain : **plus d'un an d'expérience HORECA**, du café-concert aux réceptions d'entreprise. Habitué au **portage de trois assiettes**, au dressage et à l'encaissement. En conciergerie Airbnb entre deux séjours, je cherche des missions régulières chez Xtravia.",
+  "summary": "**Serveur événementiel** à Bruxelles et à Louvain : **plus d'un an d'expérience HORECA**, du café-concert aux réceptions d'entreprise. Habitué au **portage de trois assiettes**, au dressage et à l'encaissement. Je cherche des missions régulières chez Xtravia.",
   "contact": [
     {
       "icon": "pin",
@@ -50,7 +51,7 @@
     {
       "title": "Serveur événementiel",
       "employer": "RLM Services",
-      "dates": "2021 – Aujourd'hui",
+      "dates": "2025 – Aujourd'hui",
       "context": "Service en salle et en réception pour des événements d'entreprise",
       "bullets": [
         "Assure le service à l'assiette, le **portage de trois assiettes** sur un plateau et le dressage des tables sur des événements de tailles variées.",
@@ -60,7 +61,7 @@
     },
     {
       "title": "Manager Airbnb et concierge",
-      "employer": "Indépendant",
+      "employer": "EUROPEA RESIDENCES",
       "dates": "2022 – 2023",
       "context": "Gestion locative de courte durée à Bruxelles",
       "bullets": [
@@ -77,7 +78,7 @@
       "bullets": [
         "Assure le service en salle et au bar pendant les concerts et les événements privés.",
         "Prépare la salle avant l'ouverture, sert en continu pendant les soirées et remet le lieu en état après la fermeture.",
-        "Gère les commandes et les encaissements, en français comme en néerlandais et en anglais."
+        "Gère les commandes et les encaissements, en français et en anglais."
       ]
     },
     {
@@ -130,6 +131,10 @@
         ],
         [
           "Néerlandais",
+          "A1 · 6h/semaine"
+        ],
+        [
+          "Arabe",
           "Courant"
         ]
       ]
