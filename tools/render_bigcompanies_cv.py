@@ -41,31 +41,42 @@ def _check(texts):
         assert "\u2014" not in t, f"em dash in: {t[:60]}"
 
 
+DEFAULT_HEADINGS = {
+    "summary": "Profile", "experience": "Professional experience", "education": "Education",
+    "skills": "Skills", "certifications": "Certifications", "languages": "Languages", "links": "Profiles",
+}
+
+
 def _cv_story(c, s):
+    h = {**DEFAULT_HEADINGS, **c.get("headings", {})}
     story = [Paragraph(c["name"].upper(), s["name"]),
              Paragraph(c["headline"], s["role"]),
              Paragraph(c["contact"], s["contact"]),
              HRFlowable(width="100%", thickness=0.8, color=NAVY, spaceBefore=6, spaceAfter=2),
-             Paragraph("Profile", s["h"]),
+             Paragraph(h["summary"], s["h"]),
              Paragraph(c["summary"], s["body"]),
-             Paragraph("Professional experience", s["h"])]
+             Paragraph(h["experience"], s["h"])]
     for job in c["experience"]:
-        block = [Paragraph(f"{job['title']} &nbsp;&nbsp;<font color='#555555'>{job['dates']}</font>", s["job"]),
-                 Paragraph(job["employer"], s["co"])]
+        # Title on its own line, then employer and dates: plain text parses cleanly in ATS.
+        block = [Paragraph(job["title"], s["job"]),
+                 Paragraph(f"{job['employer']}  |  {job['dates']}", s["co"])]
         block += [Paragraph(b, s["bullet"], bulletText="\u2022") for b in job.get("bullets", [])]
         block.append(Spacer(1, 4))
         story.append(KeepTogether(block))
-    story.append(Paragraph("Education", s["h"]))
+    story.append(Paragraph(h["education"], s["h"]))
     for ed in c["education"]:
         years = f", {ed['years']}" if ed.get("years") else ""
         story.append(Paragraph(f"<b>{ed['degree']}</b>, {ed['school']}{years}", s["body"]))
-    story.append(Paragraph("Skills", s["h"]))
-    story += [Paragraph(x, s["bullet"], bulletText="\u2022") for x in c["skills"]]
-    story.append(Paragraph("Certifications", s["h"]))
+    story.append(Paragraph(h["skills"], s["h"]))
+    if c.get("skills_inline"):
+        story.append(Paragraph(" | ".join(c["skills"]), s["body"]))
+    else:
+        story += [Paragraph(x, s["bullet"], bulletText="\u2022") for x in c["skills"]]
+    story.append(Paragraph(h["certifications"], s["h"]))
     story += [Paragraph(x, s["bullet"], bulletText="\u2022") for x in c["certifications"]]
-    story.append(Paragraph("Languages", s["h"]))
+    story.append(Paragraph(h["languages"], s["h"]))
     story += [Paragraph(f"{lang}: {level}", s["bullet"], bulletText="\u2022") for lang, level in c["languages"]]
-    story.append(Paragraph("Profiles", s["h"]))
+    story.append(Paragraph(h["links"], s["h"]))
     story.append(Paragraph(c["links"], s["body"]))
     return story
 
