@@ -6,7 +6,7 @@ different audience, different production path.
 | Kind | Layout | Audience (per user) | Source of truth | Produced as |
 | --- | --- | --- | --- | --- |
 | `master` | Two-column, sidebar (skills, formation, languages), accent bar + photo | Applications that ask for the classic tailored CV | `assets/reference/CV_Master_Format.pdf` + `applications/_TEMPLATE/content.template.json` | `tools/render_cv.py` → single-page PDF |
-| `big-companies` | Single-column, clean, plain sections | **Big companies** (the user's stated preference for multinationals) | `assets/reference/Thomas_Chacra_CV_BigCompanies.txt` + `applications/_TEMPLATE/content_bigcompanies.template.md` | Filled Google Doc in Drive (copy of the live reference) |
+| `big-companies` | Teal one-page layout: photo top right, teal headings, two-column Education/Skills/Languages | **Big companies** | `assets/reference/Thomas_Chacra_CV_Arcadis_Format.pdf` | `tools/render_cv_arcadis.py` → single-page PDF |
 
 ## The rule (important)
 
@@ -38,22 +38,22 @@ kind follows the CV kind unless the user says otherwise.
 
 ## `big-companies` kind
 
-- Reference: `assets/reference/Thomas_Chacra_CV_BigCompanies.txt` is a
-  text snapshot of the updated live Google Doc `Thomas_Chacra_CV_BigCompanies`
-  supplied by the user. It captures wording and section order, not formatting.
-  The job-specific guide is `applications/_TEMPLATE/content_bigcompanies.template.md`.
-- Duplicate the **live reference Doc** for each job, tailor its content while
-  preserving the section order and formatting, and return the copy's URL. Do
-  not assume the separate `TEMPLATE_CV_BigCompanies` has been updated.
-- Include supported metrics and selectively bold truthful job-posting keywords
-  as specified in `STYLE.md` §5. Apply real rich-text bold to the Doc and check
-  the result; plain-text overwrite strips formatting. If rich-text editing is
-  unavailable, say so and do not present the Doc as fully formatted.
-- The reference's Green Stems, Vertiberry R&D and Deplasse dates differ from
-  `data/experience_master.json` (which cites the experience sheet). Confirm the
-  correct dates with the applicant before using them in a new CV; do not silently
-  resolve the conflict. The reference's age is time-sensitive: confirm or omit.
-- Do not render this kind through `render_cv.py` — that layout is `master` only.
+- Reference: `assets/reference/Thomas_Chacra_CV_Arcadis_Format.pdf` (the visual
+  contract). It replaces the earlier single-column big-companies format, which
+  is removed.
+- Render (same JSON schema as `master`):
+
+  ```bash
+  python3 tools/render_cv_arcadis.py applications/<slug>/content.en.json \
+          "out/Thomas_Chacra_CV_<Employer>_<Role>.pdf"
+  ```
+
+- Bold job keywords with `**keyword**`; the renderer produces real bold text.
+- Single page. The renderer fails on overflow; cut content, never shrink fonts.
+- Fonts: Open Sans and Noto Serif (OFL) in `assets/fonts/`.
+- Dates: confirm conflicting dates (Green Stems, Vertiberry, Deplasse) with the
+  applicant before use.
+- Do not render this kind through `render_cv.py`; that layout is `master` only.
 
 ## Workflow split
 

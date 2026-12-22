@@ -196,9 +196,8 @@ For **every CV**, regardless of kind or language:
 - **Bold the relevant job-posting keywords** selectively, not entire
   paragraphs. For the `master` PDF use paired `**keyword**` markers in the
   summary, experience bullets, or sidebar text/skills/bullets; the renderer
-  produces real bold text. For `big-companies`, apply actual bold formatting
-  in the Google Doc and verify it survives delivery. Plain text or literal
-  Markdown markers alone are not bold formatting.
+  produces real bold text. For `big-companies`, the same paired markers apply, and the
+  renderer produces real bold text.
 - Before delivery, check the figures against their sources, review the keyword
   balance and actual bold formatting, and show the CV to the applicant for
   verification.

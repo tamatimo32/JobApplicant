@@ -22,7 +22,7 @@ numerically against the reference.
 pip install reportlab pymupdf fonttools pillow      # once
 
 # 0. WHICH CV KIND? `master` (two-column PDF) or `big-companies`
-#    (single-column Google Doc) — see docs/CV_KINDS.md. If the user did
+#    (teal Arcadis-style PDF, tools/render_cv_arcadis.py) — see docs/CV_KINDS.md. If the user did
 #    not say which kind, ASK before writing anything. Never guess.
 # 1. read the job description (URL given by the user)
 # 2. copy the template folder
@@ -55,7 +55,7 @@ Two CV kinds exist and they are **not** interchangeable
 | Kind | What it is | Produced by |
 | --- | --- | --- |
 | `master` | Two-column CV with sidebar; reproduces `assets/reference/CV_Master_Format.pdf` | `tools/render_cv.py` → single-page PDF |
-| `big-companies` | Single-column clean CV for **big companies** (approved format `Thomas_Chacra_CV_BigCompanies`) | Google Doc duplicated from `TEMPLATE_CV_BigCompanies` in Drive |
+| `big-companies` | Teal one-page CV for **big companies** (reference `assets/reference/Thomas_Chacra_CV_Arcadis_Format.pdf`) | `tools/render_cv_arcadis.py` → single-page PDF |
 
 **Rule: when the user asks for a CV and does not name the kind, stop and ask
 — `big-companies` or `master`.** The user asked to be asked every time they
@@ -301,7 +301,7 @@ data/job_finder/
 applications/
   _TEMPLATE/                       copy per job, then fill:
     content.template.json            CV kind `master`      (render_cv.py)
-    content_bigcompanies.template.md CV kind `big-companies` (Drive Doc)
+    (no template: big-companies reuses content.template.json)
     letter.template.json             motivation letter     (render_letter.py)
   2026-11-ulb-enseignement-durabilite/
     content.fr.json                CV for the ULB application
@@ -316,7 +316,7 @@ applications/
 
 | Drive folder | Holds | Mirrored in the repo |
 | --- | --- | --- |
-| All My Experiences and Master CV + ML | experience sheet, thesis, master formats, live BigCompanies CV, `CV Templates/` (both CV-kind templates) | `assets/reference/*.pdf`, `applications/_TEMPLATE/*` |
+| All My Experiences and Master CV + ML | experience sheet, thesis, master formats, big-companies reference CV, `CV Templates/` (both CV-kind templates) | `assets/reference/*.pdf`, `applications/_TEMPLATE/*` |
 | JobApplicant GitHub Help | job-sources registry (CSV/XLSX/README/summary), crawl results, all-applications tracking | `google_drive/` (git-ignored, auto-built), `data/job_finder/listings.csv` |
 | AppliedJobs | PDFs actually sent to employers | `applications/*/*.pdf` (git-ignored) |
 
@@ -470,8 +470,7 @@ in `summary`, experience `bullets`, and sidebar `text` paragraphs, `skills`
 lines or `bullets` items. The markers are not printed. E.g. `"Calculated
 **carbon footprints** using the GHG Protocol."` Bold changes text widths, so
 check the rendered PDF and shorten it if needed. Other fields do not support
-this markup. For big-company Docs, use actual rich-text bold instead; do not
-paste literal markers or overwrite the Doc with plain text and assume it is bold.
+this markup. For `big-companies`, the same markers work: the renderer produces real bold text.
 
 Sidebar block types: `text`, `skills`, `bullets`, `education`, `languages`.
 Anything else raises.
