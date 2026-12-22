@@ -55,7 +55,7 @@ PAGE_W, PAGE_H = A4
 LEFT = 48.2
 RIGHT = PAGE_W - 48.2
 COL_LEFT_W = 259.0          # right column starts at LEFT + COL_LEFT_W ≈ 307 pt, as in the reference
-PHOTO_BOX = (471.0, PAGE_H - 78.0, 86.0, 79.5)   # x, y (bottom), w, h
+PHOTO_BOX = (478.9, PAGE_H - 73.0, 78.75, 72.75)   # x, y (bottom), w, h
 
 DEFAULT_HEADINGS = {
     "summary": "Professional Summary",
