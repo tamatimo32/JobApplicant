@@ -1,0 +1,99 @@
+{
+  "name": "Thomas Chacra",
+  "headline": "Data Analyst | Power BI and Process Automation",
+  "contact": "Brussels, Belgium  |  +32 485 315 276  |  thomaschacra@gmail.com",
+  "headings": {
+    "summary": "Summary",
+    "experience": "Experience",
+    "education": "Education",
+    "skills": "Skills",
+    "certifications": "Certifications",
+    "languages": "Languages",
+    "links": "Profiles"
+  },
+  "summary": "Data analyst with a background in life sciences, environmental data and sustainability reporting. Builds Power BI dashboards, Power Apps forms and Power Automate workflows that turn operational data into clear decisions. Translates questions from operations and technical teams into reports, KPIs and automated processes. Bilingual in English and French, and eager to learn GxP and quality procedures in a regulated laboratory environment.",
+  "experience": [
+    {
+      "title": "Sustainability Advisor",
+      "employer": "Green Stems Products",
+      "dates": "Sep 2026 - Present",
+      "bullets": [
+        "Structured supply chain environmental data to analyse carbon emissions and identify areas for improvement.",
+        "Developed an ISO 14067 carbon assessment tool covering manufacturing and international transport, and led the project with the Kenyan team.",
+        "Prepared clear reports and presentations for management on performance and improvement actions."
+      ]
+    },
+    {
+      "title": "Data and Sustainability Analyst",
+      "employer": "BetterBusiness, Brussels",
+      "dates": "Dec 2025 - May 2026",
+      "bullets": [
+        "Designed Power BI dashboards and automated Excel tools that consolidated sustainability data for reporting and analysis.",
+        "Used Power Query to retrieve, clean and check data from several sources before reporting.",
+        "Streamlined Microsoft 365 and SharePoint workflows to organise client documents and audit trails.",
+        "Calculated carbon footprints under the GHG Protocol and built KPIs to track environmental performance.",
+        "Trained users and wrote documentation on new tools, supporting colleagues in their daily use of reports."
+      ]
+    },
+    {
+      "title": "Research and Development Scientist",
+      "employer": "Vertiberry, Brussels",
+      "dates": "Sep 2024 - Sep 2025",
+      "bullets": [
+        "Analysed environmental and biological time-series data from experiments to identify trends and optimise productivity.",
+        "Developed performance indicators and supported process optimisation with engineers and agronomists.",
+        "Worked with laboratory and operational teams to explain results and improve data quality."
+      ]
+    },
+    {
+      "title": "Energy and Environmental Consultant",
+      "employer": "Deplasse et Associés, Brussels",
+      "dates": "2024",
+      "bullets": [
+        "Contributed to feasibility studies of low-carbon systems, including geothermal, hydrothermal and biowaste recovery.",
+        "Prepared CSRD double materiality analyses for clients and drafted presentation material."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "M.Sc. in Environmental Bioengineering",
+      "school": "Université libre de Bruxelles (ULB)",
+      "years": "2023 - 2024"
+    },
+    {
+      "degree": "B.Sc. in Engineering Sciences",
+      "school": "Université libre de Bruxelles (ULB)"
+    }
+  ],
+  "skills_inline": true,
+  "skills": [
+    "Power BI",
+    "Power Apps",
+    "Power Automate",
+    "Power Query",
+    "Excel",
+    "SQL",
+    "Python",
+    "SharePoint",
+    "Microsoft 365",
+    "Data analysis",
+    "Data visualisation",
+    "Reporting and KPIs",
+    "Workflow automation",
+    "Low-code development",
+    "Technical documentation",
+    "GHG Protocol",
+    "ISO 14067",
+    "GxP (learning)"
+  ],
+  "certifications": [
+    "PEB Certifier"
+  ],
+  "languages": [
+    ["English", "Fluent (bilingual)"],
+    ["French", "Native"],
+    ["Dutch", "A1 (learning)"]
+  ],
+  "links": "www.linkedin.com/in/thomas-chacra/"
+}
