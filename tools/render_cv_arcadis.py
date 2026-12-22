@@ -9,7 +9,12 @@ Visual contract: assets/reference/Thomas_Chacra_CV_Arcadis_Format.pdf
   - Education, Skills and Languages in two columns
   - **double asterisks** in any text become bold keywords
 
-The JSON schema is the same one the classic renderer reads:
+Fixed sections (contact, summary, education, certifications, languages, links, job titles,
+employers and dates) come from assets/cv/big_companies_base.json. A job's file only needs its
+headline, skills and experience bullets, e.g. {"headline": ..., "skills": [...], "experience":
+[{"bullets": [...]}, ...]}. Other keys still override the base.
+
+Full schema:
   name, headline, contact, headings (optional overrides), summary,
   experience [{title, employer, dates, bullets}], education [{degree, school, years}],
   skills [str], certifications [str], languages [[language, level]],
@@ -39,6 +44,7 @@ from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, 
 ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / "assets" / "fonts"
 PHOTO = ROOT / "assets" / "photo.jpg"
+BASE = ROOT / "assets" / "cv" / "big_companies_base.json"
 
 TEAL = HexColor("#009193")
 INK = HexColor("#1A1A1A")
@@ -154,7 +160,29 @@ def _split(items):
     return items[:half], items[half:]
 
 
+def merge_base(content: dict) -> dict:
+    """Fixed sections from assets/cv/big_companies_base.json, with the job's own content on top.
+
+    Per job, only the headline, skills and experience bullets change. Experience entries are
+    matched by position, so an entry may give just its bullets; title, employer and dates
+    come from the base. Any other key in *content* replaces the base value.
+    """
+    base = json.loads(BASE.read_text(encoding="utf-8"))
+    merged = json.loads(json.dumps(base))
+    for key, value in content.items():
+        if key == "experience":
+            for i, job in enumerate(value):
+                if i < len(merged["experience"]):
+                    merged["experience"][i] = {**merged["experience"][i], **job}
+                else:
+                    merged["experience"].append(job)
+        else:
+            merged[key] = value
+    return merged
+
+
 def build(content: dict, out_path: str) -> None:
+    content = merge_base(content)
     register_fonts()
     s = _styles()
     h = {**DEFAULT_HEADINGS, **content.get("headings", {})}

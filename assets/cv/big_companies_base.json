@@ -1,0 +1,84 @@
+{
+  "name": "Thomas Chacra",
+  "headline": "Environmental Bioengineer - Sustainability and Data Analyst",
+  "contact": "Brussels, 1000  |  +32 485315276  |  thomaschacra@gmail.com  |  Driving licence B • 28 years old",
+  "summary": "Environmental bioengineer with experience in renewable energy feasibility studies, environmental data, and sustainability/ESG consulting. Bilingual in French and English, with Dutch in progress.",
+  "experience": [
+    {
+      "title": "Sustainability Advisor",
+      "employer": "Green Stems Products – Sugar Cane Packaging",
+      "dates": "09/2026 - Present",
+      "bullets": [
+        "Structured environmental data to assess carbon emissions in supply chain performance and identify areas for improvement in decarbonisation terms.",
+        "Developed an ISO 14067 carbon assessment tool covering manufacturing and international transport, with the Kenyan team."
+      ]
+    },
+    {
+      "title": "ESG & Sustainability Data Analyst",
+      "employer": "BetterBusiness, Brussels - ESG Consulting",
+      "dates": "12/2025 - 05/2026",
+      "bullets": [
+        "Assisted with GHG Protocol-based carbon footprinting and establishing key ESG metrics.",
+        "Built Power BI dashboards and automated Excel tools to consolidate sustainability metrics.",
+        "Streamlined Microsoft 365 digitalization for B Corp certification and implemented an automated cloud storage system for client documents with robust audit trails, saving an unmeasurable number of work hours used to be “grunt work”.",
+        "Accelerated ShiftingPact ESG yearly reporting analysis by 70% using data analytics and process automation."
+      ]
+    },
+    {
+      "title": "Research and Development Scientist",
+      "employer": "Vertiberry, Brussels - Vertical Farming",
+      "dates": "09/2024 - 09/2025",
+      "bullets": [
+        "Analysed environmental and biological data to identify trends and optimise crop productivity and energy efficiency.",
+        "Developed performance indicators and supported process optimisation, making the weekly analysis hold more statistical significance while rendering it 50% faster."
+      ]
+    },
+    {
+      "title": "Energy and Environmental Consultant",
+      "employer": "Deplasse et Associés, Brussels - Engineering Consultancy",
+      "dates": "06/2024 - 08/2024",
+      "bullets": [
+        "Contributed to feasibility studies of low-carbon systems: geothermal, hydrothermal and biowaste recovery.",
+        "Prepared CSRD double materiality for clients and drafted presentation material."
+      ]
+    },
+    {
+      "title": "Botanist",
+      "employer": "Vertiberry, Brussels - Vertical Farming",
+      "dates": "11/2021 - 05/2022",
+      "bullets": [
+        "Conducted plant growth experiments and analysed results according to environmental conditions."
+      ]
+    }
+  ],
+  "education": [
+    {"degree": "M.Sc.: Environmental Bioengineering", "school": "Université libre de Bruxelles (ULB) - Brussels"},
+    {"degree": "B.Sc.: Industrial Engineering", "school": "KU Leuven - Groep T - Leuven - Changed to ULB after 1 year."},
+    {"degree": "B.Sc.: Engineering Sciences", "school": "Université libre de Bruxelles (ULB) - Brussels"}
+  ],
+  "skills": [
+    "Feasibility studies for low-carbon systems",
+    "Environmental data analysis",
+    "Analytical and synthesis skills",
+    "Scientific communication",
+    "GHG Protocol and ISO 14067",
+    "Project coordination and reporting",
+    "Excel, Power BI, SQL, Python",
+    "Environmental performance indicators & KPI’s",
+    "ISO 9001, 14001, 45001, 50001",
+    "CSRD double materiality, EU Taxonomy, B Corp"
+  ],
+  "certifications": [
+    "PEB Certifier Training - Exam on 13/01/2027 - Trained to assess building energy performance in Brussels"
+  ],
+  "languages": [
+    ["French", "Native"],
+    ["Dutch", "A1 - Beginner (taking classes)"],
+    ["English", "Bilingual"],
+    ["Arabic", "B1 (born and raised in Lebanon)"]
+  ],
+  "links": [
+    "LinkedIn: www.linkedin.com/in/thomas-chacra/",
+    "Article on corporate Belgian AI LLM usage: https://www.betterbusiness.be/en/le-cout-cache-chatgpt/"
+  ]
+}
