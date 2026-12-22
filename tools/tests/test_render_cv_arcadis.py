@@ -37,9 +37,8 @@ class ArcadisRendererTest(unittest.TestCase):
                          "Built <b>Power BI</b> &amp; Excel &lt;x&gt;")
 
     def test_overflow_is_an_error_not_a_shrink(self):
-        content = json.loads(SAMPLE.read_text(encoding="utf-8"))
-        content = copy.deepcopy(content)
-        content["experience"] = content["experience"] * 12
+        base = json.loads(R.BASE.read_text(encoding="utf-8"))
+        content = {"experience": copy.deepcopy(base["experience"]) * 12}
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(R.LayoutOverflow):
                 R.build(content, str(pathlib.Path(tmp) / "long.pdf"))
