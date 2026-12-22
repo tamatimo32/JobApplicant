@@ -121,6 +121,12 @@ class Fetcher:
                           "(copy .env.example to .env)")
             return Response(url=url, status=0, text="", error=error)
 
+        # LinkedIn search pages are read through the public guest endpoint,
+        # with no session cookie (see auth.linkedin_guest_url).
+        guest = auth.linkedin_guest_url(url)
+        if guest:
+            url = guest
+
         cached = self._read_cache(url)
         if cached and not (auth.is_linkedin_url(url)
                            and auth.looks_signed_out(url, cached.text)):
@@ -152,11 +158,14 @@ class Fetcher:
             "Accept-Language": "en,fr;q=0.8,nl;q=0.6",
             "Accept-Encoding": "gzip",
         }
-        try:
-            headers = auth.request_headers(url, headers)
-        except auth.LinkedInAuthError as e:
-            self.stats["errors"] += 1
-            return Response(url=url, status=0, text="", error=f"refused: {e}")
+        if guest:
+            headers["User-Agent"] = auth.LINKEDIN_USER_AGENT
+        else:
+            try:
+                headers = auth.request_headers(url, headers)
+            except auth.LinkedInAuthError as e:
+                self.stats["errors"] += 1
+                return Response(url=url, status=0, text="", error=f"refused: {e}")
 
         req = urllib.request.Request(url, headers=headers)
         try:

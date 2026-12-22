@@ -2103,5 +2103,40 @@ class CrawlAccuracyAndEuUnRegressionTest(unittest.TestCase):
                 store.close()
 
 
+class LinkedInGuestSearchTest(unittest.TestCase):
+    """LinkedIn search pages go through the public guest endpoint (JobSpy's route)."""
+
+    SEARCH = "https://www.linkedin.com/jobs/search/?keywords=sustainability&location=Belgium"
+
+    def test_search_page_maps_to_guest_endpoint_with_same_query(self):
+        guest = auth.linkedin_guest_url(self.SEARCH)
+        self.assertEqual(
+            guest,
+            "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+            "?keywords=sustainability&location=Belgium")
+
+    def test_job_view_and_other_hosts_are_not_rewritten(self):
+        self.assertEqual(auth.linkedin_guest_url("https://www.linkedin.com/jobs/view/123"), "")
+        self.assertEqual(auth.linkedin_guest_url("https://example.com/jobs/search/?q=x"), "")
+
+    def test_guest_search_needs_no_credentials(self):
+        with mock_unconfigured_linkedin():
+            self.assertEqual(auth.refusal(self.SEARCH), "")
+            self.assertEqual(auth.refusal("https://www.linkedin.com/jobs/view/123"), "credentials")
+
+
+class mock_unconfigured_linkedin:
+    """Pretend no LinkedIn credentials are set."""
+
+    def __enter__(self):
+        self._old = auth.linkedin_ready
+        auth.linkedin_ready = lambda: False
+        return self
+
+    def __exit__(self, *exc):
+        auth.linkedin_ready = self._old
+        return False
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

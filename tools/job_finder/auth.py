@@ -191,6 +191,29 @@ def is_linkedin_url(url: str) -> bool:
     return "linkedin." in (url or "").lower()
 
 
+def linkedin_guest_url(url: str) -> str:
+    """The public guest search endpoint for a LinkedIn /jobs/search page.
+
+    The full search page answers signed-in requests with a redirect and no
+    cards, while ``/jobs-guest/...`` returns the result cards with no
+    session at all (the endpoint JobSpy uses). ``""`` when *url* is not a
+    LinkedIn search page, so the caller keeps the URL it was given.
+    """
+    try:
+        parts = urllib.parse.urlsplit(url or "")
+    except ValueError:
+        return ""
+    if "linkedin." not in (parts.netloc or "").lower():
+        return ""
+    path = (parts.path or "").rstrip("/")
+    if not (path == "/jobs" or path.startswith("/jobs/search")):
+        return ""
+    return urllib.parse.urlunsplit((
+        "https", "www.linkedin.com",
+        "/jobs-guest/jobs/api/seeMoreJobPostings/search",
+        parts.query, ""))
+
+
 def refusal(url: str) -> str:
     """``""`` when the URL may be fetched, else why not.
 
@@ -203,7 +226,7 @@ def refusal(url: str) -> str:
     low = (url or "").lower()
     if any(bad in low for bad in C.NEVER_FETCH):
         return "tos_restricted"
-    if is_linkedin_url(low) and not linkedin_ready():
+    if is_linkedin_url(low) and not linkedin_ready() and not linkedin_guest_url(url):
         return "credentials"
     return ""
 
