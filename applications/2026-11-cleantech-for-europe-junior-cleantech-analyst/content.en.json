@@ -1,0 +1,106 @@
+{
+  "name": "Thomas Chacra",
+  "headline": "Junior Cleantech Analyst | Geothermal Energy and EU Energy Policy",
+  "contact": "Brussels, Belgium  |  +32 485 315 276  |  thomaschacra@gmail.com",
+  "headings": {
+    "summary": "Summary",
+    "experience": "Experience",
+    "education": "Education",
+    "skills": "Skills",
+    "certifications": "Certifications",
+    "languages": "Languages",
+    "links": "Profiles"
+  },
+  "summary": "Early-career analyst in energy, sustainability and cleantech, with about two years of professional work since 2024. Master's degree in environmental bioengineering from ULB. Experience in geothermal and hydrothermal feasibility studies, low-carbon energy systems, carbon accounting and CSRD reporting for companies. I write analysis and presentation material in English and French. I want to apply this analytical background to next-generation geothermal and to the scale-up of clean technologies in Brussels.",
+  "experience": [
+    {
+      "title": "Sustainability Advisor",
+      "employer": "Green Stems Products",
+      "dates": "Sep 2026 - Present",
+      "bullets": [
+        "Structured environmental data to assess performance and identify improvement areas.",
+        "Developed a carbon assessment tool (ISO 14067) covering manufacturing and international transport, and led the project with the Kenyan team."
+      ]
+    },
+    {
+      "title": "Data and Sustainability Analyst",
+      "employer": "BetterBusiness, Brussels",
+      "dates": "Dec 2025 - May 2026",
+      "bullets": [
+        "Designed Power BI dashboards and automated Excel tools consolidating sustainability data for analysis and reporting.",
+        "Calculated carbon footprints under the GHG Protocol and built KPIs to track environmental performance.",
+        "Trained on ISO 14001, 14040 and 45001; took part in gap analyses and in structuring management systems."
+      ]
+    },
+    {
+      "title": "Research and Development Scientist",
+      "employer": "Vertiberry, Brussels",
+      "dates": "Sep 2024 - Sep 2025",
+      "bullets": [
+        "Analysed environmental time-series data to identify trends and optimise productivity and energy efficiency.",
+        "Developed performance indicators and supported process optimisation in collaboration with engineers and agronomists."
+      ]
+    },
+    {
+      "title": "Energy and Environmental Consultant",
+      "employer": "Deplasse et Associés, Brussels",
+      "dates": "2024",
+      "bullets": [
+        "Contributed to feasibility studies of low-carbon systems: geothermal, hydrothermal and biowaste recovery.",
+        "Prepared CSRD double materiality analyses for clients and drafted presentation material."
+      ]
+    },
+    {
+      "title": "AI Quality Assurance Assistant (student job)",
+      "employer": "Kaspard",
+      "dates": "Mar 2024 - Aug 2024",
+      "bullets": []
+    }
+  ],
+  "education": [
+    {
+      "degree": "M.Sc. in Environmental Bioengineering",
+      "school": "Université libre de Bruxelles (ULB)",
+      "years": "2023 - 2024"
+    },
+    {
+      "degree": "B.Sc. in Engineering Sciences",
+      "school": "Université libre de Bruxelles (ULB)"
+    }
+  ],
+  "skills_inline": true,
+  "skills": [
+    "Geothermal energy",
+    "Feasibility studies",
+    "Cleantech",
+    "Energy transition",
+    "Decarbonisation",
+    "CSRD and ESRS",
+    "EU Taxonomy",
+    "Research and analysis",
+    "Client presentations",
+    "Power BI",
+    "Excel",
+    "Python",
+    "SQL",
+    "GHG Protocol"
+  ],
+  "certifications": [
+    "PEB Certifier"
+  ],
+  "languages": [
+    [
+      "English",
+      "Fluent (bilingual)"
+    ],
+    [
+      "French",
+      "Native"
+    ],
+    [
+      "Dutch",
+      "A1 (learning)"
+    ]
+  ],
+  "links": "www.linkedin.com/in/thomas-chacra/"
+}
